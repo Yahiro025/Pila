@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { initialPlayer, playerReducer, stepAt, screenFor, chatWindow } from '../lib/player-state';
+import { initialPlayer, playerReducer, stepAt, screenFor, chatWindow, channelAllowsEvent, hasGroup } from '../lib/player-state';
 import type { PlayerState } from '../lib/types';
 
 const base = (): PlayerState => initialPlayer('ABCD', 'pid-1', 'Tala');
@@ -506,4 +506,96 @@ test('R5-8 stale puzzle and line older than current are ignored', () => {
   const afterLine = playerReducer(r, ev('line', { r: 0, order: [0, 1], at: 0 }));
   assert.equal(afterLine.line, undefined);
   assert.equal(afterLine.pendingLine, undefined);
+});
+
+// ---- 2026-10-15 review fixes: D42 sys lines, channel trust, -1 group guard ----
+
+test('D42 round_start appends the round sys line with the group name', () => {
+  let s: PlayerState = { ...base(), slot: 2, g: 1, grp: [0, 0, 1] };
+  s = playerReducer(s, ev('round_start', { r: 0, t0: 1000, wr: 3500, wa: 4000, wm: 8000, wc: 15000 }));
+  assert.ok(s.chat.some((c) => c.slot === -1 && c.text === 'Round 1 · Grupo Taho'), JSON.stringify(s.chat));
+  s = playerReducer(s, ev('round_start', { r: 2, t0: 9000, wr: 3500, wa: 4000, wm: 8000, wc: 15000 }));
+  assert.ok(s.chat.some((c) => c.slot === -1 && c.text === 'Round 3 · Grupo Taho'), JSON.stringify(s.chat));
+  assert.equal(s.chat.filter((c) => c.slot === -1).length, 2);
+});
+
+test('D42 round sys line derives the group from grp when g is unknown', () => {
+  const s: PlayerState = { ...base(), slot: 3, g: undefined, grp: [0, 0, 1, 1] };
+  const after = playerReducer(s, ev('round_start', { r: 1, t0: 5000, wr: 3500, wa: 4000, wm: 8000, wc: 15000 }));
+  assert.ok(after.chat.some((c) => c.slot === -1 && c.text === 'Round 2 · Grupo Taho'), JSON.stringify(after.chat));
+});
+
+test('D42 puzzle_start appends the puzzle sys line (1-based)', () => {
+  let s = base();
+  s = playerReducer(s, ev('puzzle_start', { p: 0, t0: 1000, dur: 2500 + 1700 + 15000, wans: 15000 }));
+  assert.ok(s.chat.some((c) => c.slot === -1 && c.text === 'Puzzle 1 / 3'), JSON.stringify(s.chat));
+  s = playerReducer(s, ev('puzzle_start', { p: 2, t0: 40000, dur: 2500 + 1700 * 5 + 15000, wans: 15000 }));
+  assert.ok(s.chat.some((c) => c.slot === -1 && c.text === 'Puzzle 3 / 3'), JSON.stringify(s.chat));
+  assert.equal(s.chat.filter((c) => c.slot === -1).length, 2);
+});
+
+test('D42 no sys line for a stale or malformed round_start / puzzle_start', () => {
+  let s: PlayerState = { ...base(), slot: 2, g: 1, grp: [0, 0, 1] };
+  s = playerReducer(s, ev('round_start', { r: 1, t0: 1000, wr: 3500, wa: 4000, wm: 8000, wc: 15000 }));
+  const before = s.chat;
+  assert.deepEqual(playerReducer(s, ev('round_start', { r: 0, t0: 9000, wr: 3500, wa: 4000, wm: 8000, wc: 15000 })).chat, before);
+  assert.deepEqual(playerReducer(s, ev('round_start', { r: 0 })).chat, before);
+  assert.deepEqual(playerReducer(s, ev('puzzle_start', { p: 1 })).chat, before);
+});
+
+test('D3 group guard: hasGroup rejects -1, undefined and non-integers', () => {
+  assert.equal(hasGroup(0), true);
+  assert.equal(hasGroup(11), true);
+  assert.equal(hasGroup(-1), false);
+  assert.equal(hasGroup(undefined), false);
+  assert.equal(hasGroup(1.5), false);
+  assert.equal(hasGroup(Number.NaN), false);
+  assert.equal(hasGroup('0'), false);
+});
+
+test('D3 slot in no group: no round sys line, never a bogus group name', () => {
+  const noGroup: PlayerState = { ...base(), slot: 4, g: -1, grp: [0, 0, 1, 1, -1, 0] };
+  const after = playerReducer(noGroup, ev('round_start', { r: 0, t0: 1000, wr: 3500, wa: 4000, wm: 8000, wc: 15000 }));
+  const lines = after.chat.map((c) => c.text);
+  assert.ok(!lines.some((t) => t.indexOf('Grupo') !== -1 || t.indexOf('undefined') !== -1));
+  assert.deepEqual(lines, []);
+  assert.equal(hasGroup(after.g), false);
+});
+
+test('D3 a sync that reports g = -1 stores it and invents no group name', () => {
+  const sync = {
+    phase: 'round', step: 'role', r: 0, p: 0, t0: 1000, dur: 0,
+    slot: 4, g: -1, nicks: ['a', 'b', 'c', 'd', 'e'], grp: [0, 0, 1, 1, -1, 0],
+    role: 'I', wr: 3500, wa: 4000, wm: 8000, wc: 15000,
+    tot: [0, 0, 0, 0, 0, 0], rk: [1, 1, 1, 1, 1, 1], mv: [0, 0, 0, 0, 0, 0],
+    chatOn: true, answered: false, serverNow: 2000,
+  };
+  const s = playerReducer(base(), ev('sync', sync));
+  assert.equal(s.g, -1);
+  assert.equal(hasGroup(s.g), false);
+  assert.deepEqual(s.chat, []);
+  // the next round_start must not invent a group name for a slot that is in no group
+  const round1 = playerReducer(s, ev('round_start', { r: 1, t0: 50_000, wr: 3500, wa: 4000, wm: 8000, wc: 15000 }));
+  assert.deepEqual(round1.chat.map((c) => c.text), []);
+});
+
+test('trust: a host-only event only applies from its own channel', () => {
+  const room = ['start', 'round_start', 'accuse_open', 'result', 'puzzle_start', 'puzzle_result', 'chat_toggle', 'final'];
+  const priv = ['you', 'role', 'sync'];
+  const grp = ['order', 'line', 'puzzle', 'chat'];
+  const kinds = ['room', 'priv', 'grp'] as const;
+  const events: Record<string, string[]> = { room, priv, grp };
+  for (const kind of kinds) {
+    for (const event of events[kind]!) {
+      assert.equal(channelAllowsEvent(kind, event), true, `${kind}:${event} is its own channel's event`);
+      for (const other of kinds) {
+        if (other === kind) continue;
+        assert.equal(channelAllowsEvent(other, event), false, `${other}:${event} is ignored`);
+      }
+    }
+  }
+  for (const kind of kinds) {
+    assert.equal(channelAllowsEvent(kind, 'nope'), false);
+    assert.equal(channelAllowsEvent(kind, ''), false);
+  }
 });

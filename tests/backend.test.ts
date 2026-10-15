@@ -1,8 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { speedFor } from '../lib/clock';
+import { RealClock, speedFor } from '../lib/clock';
 import { createBackend } from '../lib/backend';
+import { createPlayerTransport } from '../lib/realtime';
 import { BackendError } from '../lib/contracts';
+import type { Backend } from '../lib/contracts';
 import type { SupabaseClient } from '@supabase/supabase-js';
 
 interface RpcCall {
@@ -193,4 +195,115 @@ test('R5-4 joinRoom maps closed/full explicitly', async () => {
     const { client } = fakeClient(() => ({ data: null, error: { message: `ERROR: ${code}` } }));
     await assert.rejects(() => createBackend(client).joinRoom('ABCD', 'pid-1', 'x'), (err: unknown) => err instanceof BackendError && err.code === code);
   }
+});
+
+// ---- 2026-10-15 review fixes: clock midpoint, realtime channel reuse ----
+
+test('R4 clock: RealClock.measure charges the exchange midpoint, not the response leg', async () => {
+  const SKEW = 1000;            // the server clock is 1000 ms ahead of the client clock
+  const REQUEST_MS = 20;
+  const RESPONSE_MS = 80;
+  const realNow = Date.now;
+  let fake = 1_000_000;
+  (Date as unknown as { now: () => number }).now = () => fake;
+  try {
+    const backend = {
+      async serverNow(): Promise<number> {
+        fake += REQUEST_MS;
+        const at = fake;                  // the server reads its clock when the request lands
+        fake += RESPONSE_MS;
+        return at + SKEW;
+      },
+    } as unknown as Backend;
+    const clock = await RealClock.measure(backend);
+    // Midpoint estimator: estimated skew = SKEW + (request - response) / 2.
+    assert.equal(clock.now() - fake, SKEW + (REQUEST_MS - RESPONSE_MS) / 2);
+    // The old `serverNow - end` estimate would have charged the whole response leg.
+    assert.notEqual(clock.now() - fake, SKEW - RESPONSE_MS);
+  } finally {
+    (Date as unknown as { now: () => number }).now = realNow;
+  }
+});
+
+interface FakeChannel {
+  topic: string;
+  statusCb: ((status: string, err?: Error) => void) | null;
+  on(event: string, filter: unknown, cb: unknown): FakeChannel;
+  subscribe(cb: (status: string, err?: Error) => void): FakeChannel;
+  send(args: unknown): Promise<string>;
+}
+
+function fakeRealtime(): { client: SupabaseClient; created: FakeChannel[]; removed: string[] } {
+  const created: FakeChannel[] = [];
+  const removed: string[] = [];
+  const client = {
+    channel(topic: string): FakeChannel {
+      const ch: FakeChannel = {
+        topic,
+        statusCb: null,
+        on: () => ch,
+        subscribe: (cb) => { ch.statusCb = cb; return ch; },
+        send: () => Promise.resolve('ok'),
+      };
+      created.push(ch);
+      return ch;
+    },
+    removeChannel(ch: FakeChannel): Promise<string> {
+      removed.push(ch.topic);
+      return Promise.resolve('ok');
+    },
+  };
+  return { client: client as unknown as SupabaseClient, created, removed };
+}
+
+async function until(cond: () => boolean, timeoutMs = 5000): Promise<void> {
+  const started = Date.now();
+  while (!cond()) {
+    if (Date.now() - started > timeoutMs) throw new Error('timed out waiting for the channel');
+    await new Promise<void>((resolve) => setTimeout(resolve, 5));
+  }
+}
+
+test('R4 realtime: two concurrent joins for one topic share a single channel', async () => {
+  const rt = fakeRealtime();
+  const transport = createPlayerTransport(rt.client);
+  const first = transport.joinGroup('ABCD', 3, () => undefined);
+  const second = transport.joinGroup('ABCD', 3, () => undefined);
+  await until(() => rt.created.length >= 1 && rt.created[0]!.statusCb !== null);
+  rt.created[0]!.statusCb!('SUBSCRIBED');
+  await Promise.all([first, second]);
+  assert.equal(rt.created.length, 1);
+  assert.deepEqual(rt.removed, []);
+  transport.close();
+});
+
+test('R4 realtime: a SUBSCRIBED channel is reused instead of replaced', async () => {
+  const rt = fakeRealtime();
+  const transport = createPlayerTransport(rt.client);
+  const first = transport.joinGroup('ABCD', 0, () => undefined);
+  await until(() => rt.created.length === 1 && rt.created[0]!.statusCb !== null);
+  rt.created[0]!.statusCb!('SUBSCRIBED');
+  await first;
+  await transport.joinGroup('ABCD', 0, () => undefined);
+  assert.equal(rt.created.length, 1);
+  assert.deepEqual(rt.removed, []);
+  transport.close();
+});
+
+test('R4 realtime: a dead channel is removed before a new one is created', async () => {
+  const rt = fakeRealtime();
+  const transport = createPlayerTransport(rt.client);
+  const first = transport.joinGroup('ABCD', 1, () => undefined);
+  await until(() => rt.created.length === 1 && rt.created[0]!.statusCb !== null);
+  rt.created[0]!.statusCb!('CHANNEL_ERROR', new Error('boom'));
+  await assert.rejects(() => first);
+  assert.deepEqual(rt.removed, []);
+  const second = transport.joinGroup('ABCD', 1, () => undefined);
+  await until(() => rt.created.length === 2);
+  assert.deepEqual(rt.removed, ['grp-ABCD-1']);
+  await until(() => rt.created[1]!.statusCb !== null);
+  rt.created[1]!.statusCb!('SUBSCRIBED');
+  await second;
+  assert.equal(rt.created.length, 2);
+  transport.close();
 });

@@ -27,6 +27,7 @@ Every string below is exported by NEW_STRINGS in lib/copy.ts and absent from ref
 | hostPlayersLabel | Mga player | Host screen or controls |
 | hostWaitingPlayers | Hintayin ang mga player na sumali. | Host screen or controls |
 | hostMinimumPlayers | Kailangan ng hindi bababa sa {count} players. | Lobby minimum notice ({count} = MIN_PLAYERS) |
+| hostStartLabel | Simulan | Lobby start button |
 | hostPauseLabel | Pause | Host screen or controls |
 | hostResumeLabel | Ipagpatuloy | Host screen or controls |
 | hostPausePendingLabel | Paghinto sa susunod na hakbang… | Host screen or controls |

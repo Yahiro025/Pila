@@ -39,7 +39,10 @@ export class RealClock implements Clock {
       const elapsed = end - start;
       if (elapsed < bestElapsed) {
         bestElapsed = elapsed;
-        bestOffset = serverNow - end;
+        // The exchange midpoint, as scripts/bots.mjs does: charging the whole response leg
+        // to the offset would leave the phone 50-300 ms behind, so step boundaries, timer
+        // bars and chat gating run late and a tap at a deadline can be dropped.
+        bestOffset = serverNow - (start + end) / 2;
       }
     }
     return new RealClock(bestOffset, speed);

@@ -109,6 +109,14 @@ export const DEMO_STRINGS: readonly string[] = [
   ' / ',
   ' (#',
   '.',
+  'Hintayin ang host. Magsisimula ang Hanapin ang Sumingit.',
+  'Pwesto mo sa Grupo ',
+  ' ang nauuna sa iyo sa grupo',
+  'Ikaw',
+  'FRONT',
+  'REAR',
+  'Ranking ng mga player',
+  'Ranking pagkatapos ng ',
 ];
 
 export const NEW_STRINGS: Readonly<Record<string, string>> = {
@@ -135,6 +143,7 @@ export const NEW_STRINGS: Readonly<Record<string, string>> = {
   hostPlayersLabel: 'Mga player',
   hostWaitingPlayers: 'Hintayin ang mga player na sumali.',
   hostMinimumPlayers: 'Kailangan ng hindi bababa sa {count} players.',
+  hostStartLabel: 'Simulan',
   hostPauseLabel: 'Pause',
   hostResumeLabel: 'Ipagpatuloy',
   hostPausePendingLabel: 'Paghinto sa susunod na hakbang…',
@@ -180,6 +189,17 @@ export function roleCard(
     title: 'SUMINGIT',
     body: 'Sumingit ng isang beses, o mag-bluff. Puwede mong tulungan ang grupo mo, o linlangin sila para manalo sa sarili mong board.',
     mates: 'Kagrupo mo: ' + list,
+  };
+}
+
+// Demo reference/pila-demo.html line 690 (the post-join waiting card):
+// `Pwesto mo sa Grupo <gname>` + `#<pos>` + `<pos-1> ang nauuna sa iyo sa
+// grupo`. `pos` is the player's place in his group's arrival order (1-based).
+export function waitingCard(a: { group: string; pos: number }): { label: string; big: string; ahead: string } {
+  return {
+    label: 'Pwesto mo sa Grupo ' + a.group,
+    big: '#' + String(a.pos),
+    ahead: String(a.pos - 1) + ' ang nauuna sa iyo sa grupo',
   };
 }
 
@@ -468,6 +488,14 @@ export function roundBannerText(a: {
 export const PUZZLE_BANNER: { title: string; body: string } = {
   title: 'Tapos na ang puzzle',
   body: 'Tingnan ang bagong ranking ng mga player sa ibaba.',
+};
+
+// The host Top 10 label. Demo 391 starts as `Ranking ng mga player`; demo 405
+// relabels it `Ranking pagkatapos ng <label>` after every result, where the
+// label is `Round n` (demo 582) or `Puzzle n` (demo 658).
+export const RANK_BOARD: { before: string; after: (label: string) => string } = {
+  before: 'Ranking ng mga player',
+  after: (label: string): string => 'Ranking pagkatapos ng ' + label,
 };
 
 export const FINAL: { host: string[]; player: (top3: boolean) => string[] } = {

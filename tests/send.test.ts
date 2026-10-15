@@ -87,6 +87,46 @@ test('group messages are at least 25 ms apart', async () => {
   await clock.advance(5000);
   for (let i = 1; i < log.length; i++) assert.ok(log[i]!.at - log[i - 1]!.at >= PACE.GROUP_GAP_MS);
 });
+test('[RF5] a chat-opening room send owns its second: 4 lines then accuse_open', async () => {
+  const { clock, log, q } = setup();
+  for (let g = 0; g < 4; g++) void q.group(g, 'line', { r: 0, order: [], at: 0 });
+  void q.room('accuse_open', { r: 0, t0: 0, dur: 15000 });
+  await clock.advance(30_000);
+  assert.equal(log.length, 5);
+  assert.ok(maxWindow(log) <= PACE.BUDGET_EVENTS_PER_S, `window ${maxWindow(log)}`);
+  const lines = log.filter((l) => l.ev === 'line');
+  assert.equal(lines.length, 4);
+  const open = log[4]!;
+  assert.equal(open.kind, 'room');
+  assert.equal(open.ev, 'accuse_open');
+  assert.ok(
+    open.at - lines[3]!.at >= 1000,
+    `accuse_open at ${open.at} only ${open.at - lines[3]!.at} ms after the last line at ${lines[3]!.at}`,
+  );
+  // four line groups alone (24 events) would have fitted under the budget; the opener still waits.
+  assert.equal(maxWindow(log), costOf('room', AUD));
+});
+test('[RF5] a chat-opening room send owns its second: puzzle_start after 4 lines', async () => {
+  const { clock, log, q } = setup();
+  for (let g = 0; g < 4; g++) void q.group(g, 'line', { r: 0, order: [], at: 0 });
+  void q.room('puzzle_start', { p: 0, t0: 0, dur: 1, wans: 1 });
+  await clock.advance(30_000);
+  assert.equal(log.length, 5);
+  assert.ok(maxWindow(log) <= PACE.BUDGET_EVENTS_PER_S, `window ${maxWindow(log)}`);
+  const lines = log.filter((l) => l.ev === 'line');
+  const open = log[4]!;
+  assert.equal(open.ev, 'puzzle_start');
+  assert.ok(open.at - lines[3]!.at >= 1000);
+});
+test('[RF5] the empty-window rule is limited to the two chat-opening room messages', async () => {
+  const { clock, log, q } = setup();
+  for (let g = 0; g < 4; g++) void q.group(g, 'line', { r: 0, order: [], at: 0 });
+  void q.room('result', { r: 0, s: [], d: [], top: [], rk: [], mv: [], tot: [] });
+  await clock.advance(30_000);
+  assert.equal(log.length, 5);
+  assert.ok(log[4]!.at - log[3]!.at < 1000, 'result is not a window opener');
+  assert.ok(maxWindow(log) <= PACE.BUDGET_EVENTS_PER_S, `window ${maxWindow(log)}`);
+});
 test('payload factory runs once, at send time, and the promise resolves with the send time', async () => {
   const { clock, q } = setup();
   void q.room('start', { nicks: [], grp: [] });

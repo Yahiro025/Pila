@@ -23,6 +23,8 @@ import {
   hostFeed,
   roundBannerText,
   PUZZLE_BANNER,
+  RANK_BOARD,
+  waitingCard,
   FINAL,
 } from '../lib/copy';
 
@@ -263,4 +265,29 @@ test('joinErrorCard covers every PlayerState.joinError code (reviewer gap)', () 
     const card = joinErrorCard(code);
     assert.ok(card.title.length > 0, `empty title for ${code}`);
   }
+});
+
+test('waitingCard matches demo 690', () => {
+  assert.deepEqual(waitingCard({ group: 'Halo-halo', pos: 3 }), {
+    label: 'Pwesto mo sa Grupo Halo-halo',
+    big: '#3',
+    ahead: '2 ang nauuna sa iyo sa grupo',
+  });
+  assert.deepEqual(waitingCard({ group: 'Taho', pos: 1 }), {
+    label: 'Pwesto mo sa Grupo Taho',
+    big: '#1',
+    ahead: '0 ang nauuna sa iyo sa grupo',
+  });
+});
+
+test('RANK_BOARD matches demo 391 and demo 405', () => {
+  assert.equal(RANK_BOARD.before, 'Ranking ng mga player');
+  assert.equal(RANK_BOARD.after('Round 2'), 'Ranking pagkatapos ng Round 2');
+  assert.equal(RANK_BOARD.after('Puzzle 3'), 'Ranking pagkatapos ng Puzzle 3');
+});
+
+test('the lobby start button label is new copy (D24)', () => {
+  assert.equal(NEW_STRINGS['hostStartLabel'], 'Simulan');
+  assert.ok(!html.includes('Simulan'), 'hostStartLabel must stay outside the demo');
+  assert.equal(hostFeed('join'), 'Bawat sali ay enqueue sa rear ng sariling pila ng grupo. Kaliwa ang front.');
 });

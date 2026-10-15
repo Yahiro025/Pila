@@ -4,12 +4,12 @@ import { roundDriver } from '../lib/engine/round';
 import { assignGroups } from '../lib/groups';
 import { scoreRound } from '../lib/score';
 import { T } from '../lib/protocol';
-import type { ResultPayload } from '../lib/protocol';
+import type { EventMap, ResultPayload } from '../lib/protocol';
 import { FakeClock } from './fakes/fake-clock';
 import { FakeNetwork } from './fakes/fake-network';
 import { SendQueue } from '../lib/send';
 import { mulberry32 } from '../lib/rng';
-import type { EngineCtx } from '../lib/contracts';
+import type { EngineCtx, HostSender, Payload } from '../lib/contracts';
 import type { Action, ActionRow, HostState, Slot } from '../lib/types';
 
 interface Harness {
@@ -668,6 +668,96 @@ test('group with 3 active players still completes', async () => {
   await fullRoundToResult(h);
   assert.equal(h.st.step, 'result');
   assert.ok(h.st.lastResult !== null);
+});
+
+test('[D43] a rejected private/order send warns and still sets the step clock', async () => {
+  const h = makeHarness({ n: 10, fairRound: 5, seed: 151 });
+  const rooms: string[] = [];
+  const failing: HostSender = {
+    async room<K extends keyof EventMap>(event: K, _payload: Payload<EventMap[K]>): Promise<number> {
+      rooms.push(String(event));
+      return h.clock.now();
+    },
+    async group<K extends keyof EventMap>(_g: number, _event: K, _payload: Payload<EventMap[K]>): Promise<number> {
+      throw new Error('group send failed');
+    },
+    async priv<K extends keyof EventMap>(_pid: string, _event: K, _payload: Payload<EventMap[K]>): Promise<number> {
+      throw new Error('private send failed');
+    },
+    setAudience(): void {},
+    async idle(): Promise<void> {},
+  };
+  const ctx2: EngineCtx = { ...h.ctx, send: failing };
+  await roundDriver.enter(ctx2, 'role');
+  assert.deepEqual(rooms, ['round_start'], 'round_start is still sent through critical');
+  assert.equal(h.st.sentStart, true);
+  assert.equal(h.st.stepStart, h.clock.now());
+  assert.equal(h.st.deadline, h.st.stepStart + h.clock.scale(T.ROLE_MS));
+  // the step clock survived: the next tick starts memorize instead of rushing the whole round
+  await h.clock.advance(h.clock.scale(T.ROLE_MS) - 1);
+  assert.equal(await roundDriver.tick(ctx2), 'idle');
+  await h.clock.advance(1);
+  assert.equal(await roundDriver.tick(ctx2), 'advanced');
+  assert.equal(h.st.step, 'memorize');
+  assert.equal(h.st.deadline, h.st.stepStart + h.clock.scale(T.ROLE_MS) + h.clock.scale(4 * 1000));
+  // the same for the `line` send: a failing group send must not become an unhandled rejection
+  await h.clock.advance(h.clock.scale(4 * 1000));
+  assert.equal(await roundDriver.tick(ctx2), 'advanced');
+  assert.equal(h.st.step, 'galaw');
+  const s0 = h.st.groups[0]!.sumingit as number;
+  assert.ok(h.st.groups[0]!.order.indexOf(s0) >= 2);
+  roundDriver.onAction(ctx2, mkRow(h, `pid-${s0}`, { kind: 'cut', r: 0, at: 0 }, h.st.galawStart + 1000));
+  assert.equal(h.st.groups[0]!.cutAt, 0, 'the cut is recorded even when its line send fails');
+  await new Promise<void>((r) => setImmediate(r));
+  await new Promise<void>((r) => setImmediate(r));
+});
+
+test('§6 first action wins: a recorded bluff blocks any later cut or bluff from that group', async () => {
+  const h = makeHarness({ n: 10, fairRound: 5, seed: 161 });
+  await enterRole(h);
+  await h.clock.advance(Math.max(0, h.st.deadline - h.clock.now()));
+  assert.equal(await settle(roundDriver.tick(h.ctx), h.clock), 'advanced');
+  await h.clock.advance(Math.max(0, h.st.deadline - h.clock.now()));
+  assert.equal(await settle(roundDriver.tick(h.ctx), h.clock), 'advanced');
+  assert.equal(h.st.step, 'galaw');
+  const g0 = 0;
+  const g1 = 1;
+  const s0 = sumingitOf(h, g0) as number;
+  const s1 = sumingitOf(h, g1) as number;
+  assert.ok(h.st.groups[g0]!.order.indexOf(s0) >= 2);
+  const inGalaw = h.st.galawStart + 1000;   // a created_at the cut handler accepts, independent of drift
+  // an Inspector's bluff is ignored: it can never block his group's Sumingit
+  const nonS = h.st.groups[g0]!.members.find((m) => m !== s0)!;
+  roundDriver.onAction(h.ctx, mkRow(h, `pid-${nonS}`, { kind: 'bluff', r: 0 }, inGalaw));
+  assert.notEqual(h.st.groups[g0]!.bluff, true);
+  // the Sumingit bluffs, then tries to cut: the bluff wins
+  roundDriver.onAction(h.ctx, mkRow(h, `pid-${s0}`, { kind: 'bluff', r: 0 }, inGalaw));
+  assert.equal(h.st.groups[g0]!.bluff, true, 'the bluff is recorded');
+  const afterBluff = JSON.stringify(h.st.groups[g0]);
+  roundDriver.onAction(h.ctx, mkRow(h, `pid-${s0}`, { kind: 'cut', r: 0, at: 0 }, inGalaw + 1));
+  assert.equal(h.st.groups[g0]!.cutAt, null, 'a cut after the bluff is ignored');
+  assert.equal(h.st.groups[g0]!.cutTime, null);
+  assert.equal(JSON.stringify(h.st.groups[g0]), afterBluff, 'no later action changes the group');
+  // a second bluff changes nothing either
+  roundDriver.onAction(h.ctx, mkRow(h, `pid-${s0}`, { kind: 'bluff', r: 0 }, inGalaw + 2));
+  assert.equal(JSON.stringify(h.st.groups[g0]), afterBluff);
+  // no `line` was sent and galaw still runs its full 8 s (a bluff never ends it early)
+  await settle(h.send.idle(), h.clock);
+  assert.equal(h.net.events.filter((e) => e.event === 'line').length, 0);
+  await h.clock.advance(Math.max(0, h.st.galawStart + 7999 - h.clock.now()));
+  assert.equal(await settle(roundDriver.tick(h.ctx), h.clock), 'idle');
+  // another group cuts first, then bluffs: the cut stands and the bluff is ignored
+  roundDriver.onAction(h.ctx, mkRow(h, `pid-${s1}`, { kind: 'cut', r: 0, at: 0 }, inGalaw));
+  assert.equal(h.st.groups[g1]!.cutAt, 0);
+  const cutTime1 = h.st.groups[g1]!.cutTime;
+  roundDriver.onAction(h.ctx, mkRow(h, `pid-${s1}`, { kind: 'bluff', r: 0 }, inGalaw + 1));
+  assert.notEqual(h.st.groups[g1]!.bluff, true);
+  assert.equal(h.st.groups[g1]!.cutAt, 0);
+  assert.equal(h.st.groups[g1]!.cutTime, cutTime1);
+  // the bluff did not consume the group's cut slot for the rest of the round
+  await h.clock.advance(Math.max(0, h.st.galawStart + 8000 - h.clock.now()));
+  assert.equal(await settle(roundDriver.tick(h.ctx), h.clock), 'advanced');
+  assert.equal(h.st.step, 'accuse');
 });
 
 test('memorize extends deadline and sets galawStart; galaw deadline from galawStart', async () => {

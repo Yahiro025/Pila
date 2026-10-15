@@ -6,6 +6,13 @@ const WINDOW_MS = 1000;
 
 const DEFAULT_AUDIENCE: Audience = { players: 60, groupSizes: Array(12).fill(5) };
 
+/**
+ * Room messages that open a chat window (D1/D21, [RF5]). Client chat rides on the same second, so
+ * the broadcast must be the only host event in it: these wait until the sliding window is empty.
+ * Worst case then is one 61-event broadcast plus saturated chat (<= 30), under 100.
+ */
+const WINDOW_OPENER_EVENTS = new Set<string>(['accuse_open', 'puzzle_start']);
+
 export function costOf(kind: 'room' | 'group' | 'priv', a: Audience, g?: number): number {
   if (kind === 'room') return 1 + a.players;
   if (kind === 'group') return 1 + (a.groupSizes[g ?? 0] ?? 0);
@@ -106,6 +113,11 @@ export class SendQueue implements HostSender {
       }
       const inWindow = this.hist.reduce((s, h) => s + h.cost, 0);
       if (inWindow + cost > PACE.BUDGET_EVENTS_PER_S && this.hist.length > 0) {
+        const oldest = this.hist[0];
+        if (oldest !== undefined) wait = Math.max(wait, oldest.at + WINDOW_MS - now);
+      }
+      if (job.kind === 'room' && WINDOW_OPENER_EVENTS.has(job.event) && this.hist.length > 0) {
+        // [RF5] an empty sliding window: this broadcast owns its second (chat opens right after it).
         const oldest = this.hist[0];
         if (oldest !== undefined) wait = Math.max(wait, oldest.at + WINDOW_MS - now);
       }

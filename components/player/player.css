@@ -58,7 +58,19 @@ kbd{font:500 12px var(--f-mono);border:1px solid var(--line);border-radius:5px;p
 
 /* Queue slot picker. */
 .pslot{display:flex;flex-direction:column;gap:6px}
-.plabels{display:flex;justify-content:space-between;font:700 11px var(--f-mono);letter-spacing:.08em;color:var(--muted)}
+/* Wave 4 signs (D31): `props/sign-front` and `props/sign-rear` are decorative
+   and must not move the demo's three labels. They leave the flex flow, so the
+   row keeps the demo's space-between geometry (FRONT at the left edge,
+   `bilang = TICKET` centered, REAR at the right edge) and each sign sits at
+   the 28 px of the art mapping just beside its own label. The offsets are the
+   label widths in the monospace face at the demo's .08em tracking
+   (FRONT = 5 x .68em = 3.4em, REAR = 4 x .68em = 2.72em), so they scale with
+   the host's 18 px copy too. `min-height` keeps the row's height and therefore
+   the chips below it exactly where they were. */
+.plabels{position:relative;display:flex;justify-content:space-between;align-items:center;min-height:28px;font:700 11px var(--f-mono);letter-spacing:.08em;color:var(--muted)}
+.plabels>img{position:absolute;top:50%;height:28px;width:auto;transform:translateY(-50%)}
+.plabels>img:first-of-type{left:3.4em}
+.plabels>img:last-of-type{right:2.72em}
 .pslot .chips{min-height:44px;padding:8px;border:1px solid var(--line);border-radius:12px;background:var(--surface-2)}
 .pslot .chip{padding:4px 9px}
 .pslot .chip .nm{font-size:14px}
@@ -158,3 +170,23 @@ kbd{font:500 12px var(--f-mono);border:1px solid var(--line);border-radius:5px;p
 .chat-f input:disabled,.chat-f button:disabled,.chat-q button:disabled{opacity:.5;cursor:not-allowed}
 
 @media (max-width:760px){.lane:not(.stack){flex-direction:column;align-items:stretch}.lane:not(.stack) .end{width:auto;flex-direction:row;gap:8px;align-items:baseline}.lane:not(.stack) .end.rear{order:3}.code,.count b{font-size:36px}}
+
+/* Task 4.1 — decorative backdrop (D31, docs/ART.md). `backdrops/bg-mobile` is
+   a covering background of .pscreen behind a scrim so the image contributes at
+   most 8% and every text/background pair keeps >= 4.5:1 (checked against the
+   asset's own black and white extremes: worst pair 4.78:1 light, 4.69:1 dark).
+   The scrim colour is the page background colour of the matching theme, so a
+   missing or unloadable image leaves the screen exactly as it was, and a
+   background image never shifts layout. */
+.pscreen{
+  background-image:linear-gradient(rgba(244,241,242,.92),rgba(244,241,242,.92)),url(/assets/backdrops/bg-mobile.webp);
+  background-size:cover,cover;
+  background-position:center,center;
+  background-repeat:no-repeat,no-repeat;
+}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]) .pscreen{
+  background-image:linear-gradient(rgba(21,15,17,.92),rgba(21,15,17,.92)),url(/assets/backdrops/bg-mobile.webp);
+}}
+:root[data-theme="dark"] .pscreen{
+  background-image:linear-gradient(rgba(21,15,17,.92),rgba(21,15,17,.92)),url(/assets/backdrops/bg-mobile.webp);
+}

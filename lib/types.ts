@@ -28,6 +28,7 @@ export interface RoundGroup {
   cutAt: number | null;
   cutTime: number | null;                               // additive: server-ms the valid cut was accepted (D14)
   accuse: Record<Slot, { pick: Slot | -1; t: number; at?: number } | undefined>;   // CHANGED (D12)
+  bluff?: boolean;                                      // additive (§6 "First action wins"): the Sumingit bluffed, so a later cut is ignored
 }
 
 export type Op = { op: 'deq' } | { op: 'enq'; x: Slot };

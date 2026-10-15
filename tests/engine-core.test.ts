@@ -503,6 +503,149 @@ test('buildView hides sumingit/cut unless step is result', async () => {
   }
 });
 
+/** A mid-round state where group 0 has a cut Sumingit and group 1 stands in for the fair round. */
+async function cutRoundState(): Promise<HostState> {
+  const st = initialState('ABCD', 'k', 1);
+  for (let i = 0; i < 10; i++) st.players.push({ pid: pidOf(i), slot: i, nick: `n${i}` });
+  const { assignGroups } = await import('../lib/groups');
+  const { members } = assignGroups(Array.from({ length: 10 }, (_, i) => i));
+  st.phase = 'round';
+  st.step = 'accuse';
+  st.r = 0;
+  st.fairRound = 1;
+  st.groups = members.map((m, g) => ({
+    g,
+    members: m.slice(),
+    sumingit: g === 0 ? (m[2] as Slot) : -1,
+    order: m.slice(),
+    after: [m[2] as Slot, ...m.filter((_, i) => i !== 2)],
+    cutAt: 0,
+    cutTime: 1,
+    accuse: {},
+  }));
+  st.score = Array(10).fill(0);
+  return st;
+}
+
+test('[secrecy] buildView shows the same accuse denominator in a fair and a normal round', async () => {
+  const st = await cutRoundState();
+  const open = buildView(st);
+  for (const g of open.groups) {
+    assert.equal(g.of, st.groups[g.g]!.members.length, 'the denominator must not identify the fair round');
+  }
+  assert.equal(open.expectedTotal, 10, '48 vs 60 (or 9 vs 10 here) would name the fair round');
+  st.step = 'result';
+  const res = buildView(st);
+  assert.equal(res.groups[0]!.of, 4, 'at result the denominator is the Inspectors only');
+  assert.equal(res.groups[1]!.of, 5, 'a fair round has no Sumingit to subtract');
+  assert.equal(res.expectedTotal, 9);
+});
+
+test('[secrecy] buildView exposes the pre-cut line until the result step', async () => {
+  const st = await cutRoundState();
+  const open = buildView(st);
+  for (const g of open.groups) {
+    assert.deepEqual(g.order, st.groups[g.g]!.order, 'the moved chip would name the Sumingit');
+    assert.equal(g.sumingit, undefined);
+    assert.equal(g.cut, undefined);
+  }
+  st.step = 'result';
+  const res = buildView(st);
+  assert.deepEqual(res.groups[0]!.order, st.groups[0]!.after);
+  assert.deepEqual(res.groups[1]!.order, st.groups[1]!.after);
+});
+
+test('[secrecy] buildSync gives a slot in no group g = -1 and no group data', async () => {
+  const st = initialState('ABCD', 'k', 1);
+  for (let i = 0; i < 11; i++) st.players.push({ pid: pidOf(i), slot: i, nick: `n${i}` });
+  const { assignGroups } = await import('../lib/groups');
+  const { members } = assignGroups(Array.from({ length: 10 }, (_, i) => i));
+  st.phase = 'round';
+  st.step = 'galaw';
+  st.r = 0;
+  st.fairRound = 2;
+  st.groups = members.map((m, g) => ({
+    g,
+    members: m.slice(),
+    sumingit: m[2] as Slot,
+    order: m.slice(),
+    after: m.slice(),
+    cutAt: null,
+    cutTime: null,
+    accuse: {},
+  }));
+  st.score = Array(11).fill(0);
+  // slot 10 joined after the host's last pull: he is in start/you but never in a group.
+  const late = buildSync(st, 10, 0);
+  assert.equal(late.g, -1);
+  assert.equal(late.grp[10], -1);
+  assert.equal(late.role, undefined);
+  assert.equal(late.order, undefined);
+  assert.equal(late.line, undefined);
+  assert.equal(late.puzzle, undefined);
+  assert.equal(late.answered, false);
+  // a grouped player still gets his own group's data
+  const mine = buildSync(st, 4, 0);
+  assert.ok(mine.g >= 0);
+  assert.ok(Array.isArray(mine.order));
+  // the same in the puzzle phase
+  st.phase = 'puzzle';
+  st.step = 'answer';
+  st.r = 0;
+  st.puzzles = members.map((m) => [{
+    names: m.slice(),
+    ops: [{ op: 'deq' as const }],
+    ask: 'front' as const,
+    opts: [[m[0] as Slot], [m[1] as Slot], [m[2] as Slot], [m[3] as Slot]],
+    right: 0,
+  }]);
+  assert.equal(buildSync(st, 10, 0).puzzle, undefined);
+  assert.notEqual(buildSync(st, 0, 0).puzzle, undefined);
+});
+
+test('[RF2] buildSync in the role step reports this round\'s own frame, not the previous round\'s', async () => {
+  const st = initialState('ABCD', 'k', 1);
+  for (let i = 0; i < 10; i++) st.players.push({ pid: pidOf(i), slot: i, nick: `n${i}` });
+  const { assignGroups } = await import('../lib/groups');
+  const { members } = assignGroups(Array.from({ length: 10 }, (_, i) => i));
+  const roundStart = 2_000_000;
+  st.phase = 'round';
+  st.step = 'role';
+  st.r = 1;
+  st.fairRound = 0;
+  st.groups = members.map((m, g) => ({
+    g,
+    members: m.slice(),
+    sumingit: m[2] as Slot,
+    order: m.slice(),
+    after: m.slice(),
+    cutAt: null,
+    cutTime: null,
+    accuse: {},
+  }));
+  st.score = Array(10).fill(0);
+  st.stepStart = roundStart;
+  st.deadline = roundStart + 3500;
+  st.galawStart = roundStart - 28_000;          // round 0's memorize deadline, still in the state
+  st.accuseOpenAt = roundStart - 20_000;
+  const role = buildSync(st, 0, 0);
+  assert.equal(role.t0, roundStart);
+  assert.equal(role.dur, 3500);
+  assert.ok(role.t0 + role.dur > roundStart - 28_000, 'a phone refreshing mid-role must not read galaw');
+  // memorize and galaw keep the round frame they always had
+  st.step = 'memorize';
+  st.deadline = roundStart + 3500 + 4000;
+  st.galawStart = st.deadline;
+  const mem = buildSync(st, 0, 0);
+  assert.equal(mem.t0, roundStart);
+  assert.equal(mem.dur, 7500);
+  st.step = 'galaw';
+  st.deadline = st.galawStart + 8000;
+  const gal = buildSync(st, 0, 0);
+  assert.equal(gal.t0, roundStart);
+  assert.equal(gal.dur, 15500);
+});
+
 test('buildView exposes safe puzzle animation and result counts with injected server time', async () => {
   const st = initialState('ABCD', 'k', 1);
   for (let i = 0; i < 10; i++) st.players.push({ pid: pidOf(i), slot: i, nick: `n${i}` });

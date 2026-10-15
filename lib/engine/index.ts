@@ -248,7 +248,9 @@ export function createEngine(deps: EngineDeps, restored?: HostState, drivers?: D
     updateAudience();
     const maxSlot = slots.reduce((a, b) => (a > b ? a : b), 0);
     const nicks: string[] = new Array<string>(maxSlot + 1).fill('');
-    const grpArr: number[] = new Array<number>(maxSlot + 1).fill(0);
+    // -1 = in no group. Every player here is in a group, but a slot that is not must never be read
+    // as group 0 by a phone (a join that commits after this pull gets group data only from `sync`).
+    const grpArr: number[] = new Array<number>(maxSlot + 1).fill(-1);
     for (const p of st.players) {
       nicks[p.slot] = p.nick;
     }
@@ -259,7 +261,10 @@ export function createEngine(deps: EngineDeps, restored?: HostState, drivers?: D
     }
     for (const p of st.players) {
       const gg = grpArr[p.slot] as number;
-      await send.priv(p.pid, 'you', { slot: p.slot, g: gg });
+      // D43: a rejected `you` must not abort the whole start (the player recovers via `hello`/`sync`).
+      await send.priv(p.pid, 'you', { slot: p.slot, g: gg }).catch((e: unknown) => {
+        console.warn(e);
+      });
     }
     await critical(() => send.room('start', { nicks, grp: grpArr }), () => clock.now());
     await clock.sleep(clock.scale(T.START_WAIT_MS));

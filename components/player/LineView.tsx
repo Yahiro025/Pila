@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from 'react';
 import type { JSX } from 'react';
 import type { Slot } from '../../lib/types';
+import { Art } from '../Art';
 
 // Demo reference/pila-demo.html lines 300-319 (LineView) and the player
 // slot wrapper line 300: pslot > plabels (FRONT ... REAR) + chips.
@@ -106,9 +107,11 @@ export function LineView({
   return (
     <div className={onPick === undefined ? 'pslot' : 'pslot pick'}>
       <div className="plabels">
+        <Art name="props/sign-front" width={19} height={28} />
         <b>FRONT</b>
         <span className="tkt">bilang = TICKET</span>
         <b>REAR</b>
+        <Art name="props/sign-rear" width={21} height={28} />
       </div>
       <div className="chips">
         {order.map((slot: Slot, i: number): JSX.Element =>

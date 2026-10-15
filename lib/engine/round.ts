@@ -34,6 +34,11 @@ function everyGroupFinished(st: HostState, now: number, scale: (ms: number) => n
   return true;
 }
 
+/** A rejected non-critical send must never corrupt the step clock (D43): it only warns. */
+function warnOnly(e: unknown): void {
+  console.warn(e);
+}
+
 async function sendRoleOpening(ctx: EngineCtx): Promise<void> {
   const st = ctx.st;
   st.step = 'role';
@@ -46,7 +51,7 @@ async function sendRoleOpening(ctx: EngineCtx): Promise<void> {
       const sum = st.groups[g]!.sumingit;
       if (sum !== -1 && sum === p.slot) role = 'S';
     }
-    await ctx.send.priv(p.pid, 'role', { r: st.r, role });
+    await ctx.send.priv(p.pid, 'role', { r: st.r, role }).catch(warnOnly);
   }
   const wr = ctx.clock.scale(T.ROLE_MS);
   const wa = ctx.clock.scale(T.MEMORIZE_STEPS * T.MEMORIZE_STEP_MS);
@@ -57,13 +62,15 @@ async function sendRoleOpening(ctx: EngineCtx): Promise<void> {
     () => ctx.send.room('round_start', () => ({ r, t0: ctx.clock.now(), wr, wa, wm, wc })),
     () => ctx.clock.now(),
   );
+  // D43: the step clock comes from the critical send's own values, never from the private/order
+  // sends below (those can reject after SEND_RETRIES+1 attempts).
   st.stepStart = sentAt;
+  st.deadline = sentAt + wr;
   for (let g = 0; g < st.groups.length; g++) {
     const order = [...st.groups[g]!.order];
     const rr = st.r;
-    await ctx.send.group(g, 'order', { r: rr, order });
+    await ctx.send.group(g, 'order', { r: rr, order }).catch(warnOnly);
   }
-  st.deadline = sentAt + wr;
   st.sentStart = true;
   ctx.changed();
 }
@@ -150,6 +157,7 @@ export const roundDriver: Driver = {
           grp.after = [...(res.order[g] as Slot[])];
           grp.cutAt = null;
           grp.cutTime = null;
+          grp.bluff = false;
           grp.accuse = {};
         }
         st.used = res.used;
@@ -227,6 +235,8 @@ export const roundDriver: Driver = {
       const grp = st.groups[g]!;
       if (grp.sumingit !== slot) return;
       if (grp.cutAt !== null) return;
+      // §6 "First action wins": a recorded bluff already used this group's one action.
+      if (grp.bluff === true) return;
       if (typeof p.at !== 'number' || !Number.isInteger(p.at)) return;
       const at = p.at as number;
       const idx = grp.order.indexOf(slot);
@@ -240,7 +250,7 @@ export const roundDriver: Driver = {
       grp.cutTime = ctx.clock.now();
       const rr = st.r;
       const orderCopy = [...after];
-      void ctx.send.group(g, 'line', { r: rr, order: orderCopy, at });
+      void ctx.send.group(g, 'line', { r: rr, order: orderCopy, at }).catch(warnOnly);
       return;
     }
     if (kind === 'bluff') {
@@ -251,6 +261,11 @@ export const roundDriver: Driver = {
       if (g === -1) return;
       const grp = st.groups[g]!;
       if (grp.sumingit !== slot) return;
+      // First action wins: a bluff after the group's cut (or after another bluff) changes nothing.
+      // A bluff never sets cutTime, so it can never end galaw early (D14).
+      if (grp.cutAt !== null || grp.bluff === true) return;
+      grp.bluff = true;
+      ctx.changed();
       return;
     }
     if (kind === 'accuse') {

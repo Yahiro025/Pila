@@ -1,8 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import type { HostView } from '../lib/contracts';
-import { roundBanner, puzzleBanner, hostStepTag } from '../lib/host-banners';
-import { PUZZLE_BANNER } from '../lib/copy';
+import { roundBanner, puzzleBanner, hostStepTag, rankBoardLabel } from '../lib/host-banners';
+import { PUZZLE_BANNER, RANK_BOARD, STEP_TAG } from '../lib/copy';
+import { T } from '../lib/protocol';
 
 const PLAYERS: HostView['players'] = [
   { slot: 0, nick: 'Rey', g: 0 },
@@ -143,4 +144,90 @@ test('no pre-result string contains a Sumingit nickname', () => {
       }
     }
   }
+});
+
+// Demo 568 counts the memorize window down 4, 3, 2, 1 (`Tandaan ang pila · c`).
+// `view.timer` during memorize spans role + memorize (the engine extends the
+// role deadline), so the memorize step is (timer.dur / 7500) x 4000 / 4 long.
+const MEM_R0 = 2_000_000;
+
+function memorizeView(offsetMs: number, speed = 1): HostView {
+  const wr = T.ROLE_MS * speed;
+  const wa = T.MEMORIZE_STEPS * T.MEMORIZE_STEP_MS * speed;
+  const v = roundView('memorize');
+  v.timer = { t0: MEM_R0, dur: wr + wa };
+  v.serverNow = MEM_R0 + wr + offsetMs;
+  return v;
+}
+
+test('hostStepTag counts the memorize countdown down from 4', () => {
+  assert.equal(hostStepTag(memorizeView(0)), 'Tandaan ang pila · 4');
+  assert.equal(hostStepTag(memorizeView(1)), 'Tandaan ang pila · 4');
+  assert.equal(hostStepTag(memorizeView(999)), 'Tandaan ang pila · 4');
+  assert.equal(hostStepTag(memorizeView(1000)), 'Tandaan ang pila · 3');
+  assert.equal(hostStepTag(memorizeView(1999)), 'Tandaan ang pila · 3');
+  assert.equal(hostStepTag(memorizeView(2000)), 'Tandaan ang pila · 2');
+  assert.equal(hostStepTag(memorizeView(3000)), 'Tandaan ang pila · 1');
+  assert.equal(hostStepTag(memorizeView(3999)), 'Tandaan ang pila · 1');
+  assert.equal(hostStepTag(memorizeView(4000)), 'Tandaan ang pila · 1');
+  assert.equal(hostStepTag(memorizeView(9000)), 'Tandaan ang pila · 1');
+});
+
+test('hostStepTag memorize countdown holds at ?fast=1 (D4)', () => {
+  assert.equal(hostStepTag(memorizeView(0, 0.4)), 'Tandaan ang pila · 4');
+  assert.equal(hostStepTag(memorizeView(399, 0.4)), 'Tandaan ang pila · 4');
+  assert.equal(hostStepTag(memorizeView(400, 0.4)), 'Tandaan ang pila · 3');
+  assert.equal(hostStepTag(memorizeView(800, 0.4)), 'Tandaan ang pila · 2');
+  assert.equal(hostStepTag(memorizeView(1200, 0.4)), 'Tandaan ang pila · 1');
+  assert.equal(hostStepTag(memorizeView(1600, 0.4)), 'Tandaan ang pila · 1');
+});
+
+test('hostStepTag memorize falls back to 4 with no timer, no clock, or a stale clock', () => {
+  const noTimer = roundView('memorize');
+  noTimer.timer = null;
+  assert.equal(hostStepTag(noTimer), STEP_TAG.tandaan(4));
+  const noClock = roundView('memorize');
+  noClock.timer = { t0: MEM_R0, dur: T.ROLE_MS + T.MEMORIZE_STEPS * T.MEMORIZE_STEP_MS };
+  assert.equal(hostStepTag(noClock), 'Tandaan ang pila · 4');
+  // a clock still at the round start reports the whole window, capped at 4
+  assert.equal(hostStepTag(memorizeView(-T.ROLE_MS)), 'Tandaan ang pila · 4');
+  // and a clock past the deadline never goes below 1
+  assert.equal(hostStepTag(memorizeView(9000)), 'Tandaan ang pila · 1');
+});
+
+test('rankBoardLabel relabels the Top 10 exactly like the demo (demo 391, 405, 582, 658)', () => {
+  const roundAt = (step: string, r: number): HostView => {
+    const v = roundView(step);
+    v.r = r;
+    return v;
+  };
+  const puzzleAt = (step: string, r: number): HostView => {
+    const v = puzzleView(step);
+    v.r = r;
+    return v;
+  };
+  assert.equal(rankBoardLabel(roundAt('role', 0)), RANK_BOARD.before);
+  assert.equal(rankBoardLabel(roundAt('accuse', 0)), RANK_BOARD.before);
+  assert.equal(rankBoardLabel(roundAt('result', 0)), 'Ranking pagkatapos ng Round 1');
+  assert.equal(rankBoardLabel(roundAt('role', 1)), 'Ranking pagkatapos ng Round 1');
+  assert.equal(rankBoardLabel(roundAt('galaw', 1)), 'Ranking pagkatapos ng Round 1');
+  assert.equal(rankBoardLabel(roundAt('result', 1)), 'Ranking pagkatapos ng Round 2');
+  assert.equal(rankBoardLabel(roundAt('result', 2)), 'Ranking pagkatapos ng Round 3');
+  // the third round result stays on the board until the first puzzle result
+  assert.equal(rankBoardLabel(puzzleAt('watch', 0)), 'Ranking pagkatapos ng Round 3');
+  assert.equal(rankBoardLabel(puzzleAt('answer', 0)), 'Ranking pagkatapos ng Round 3');
+  assert.equal(rankBoardLabel(puzzleAt('result', 0)), 'Ranking pagkatapos ng Puzzle 1');
+  assert.equal(rankBoardLabel(puzzleAt('watch', 1)), 'Ranking pagkatapos ng Puzzle 1');
+  assert.equal(rankBoardLabel(puzzleAt('result', 1)), 'Ranking pagkatapos ng Puzzle 2');
+  assert.equal(rankBoardLabel(puzzleAt('answer', 2)), 'Ranking pagkatapos ng Puzzle 2');
+  assert.equal(rankBoardLabel(puzzleAt('result', 2)), 'Ranking pagkatapos ng Puzzle 3');
+});
+
+test('rankBoardLabel: the lobby keeps the wave-2 label, the final keeps the last puzzle result', () => {
+  const lobby = roundView('role');
+  lobby.phase = 'lobby';
+  assert.equal(rankBoardLabel(lobby), 'Ranking ng mga player');
+  const final = puzzleView('result');
+  final.phase = 'final';
+  assert.equal(rankBoardLabel(final), 'Ranking pagkatapos ng Puzzle 3');
 });

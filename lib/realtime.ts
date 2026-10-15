@@ -96,6 +96,7 @@ export function createHostTransport(
 export function createPlayerTransport(client: SupabaseClient): PlayerTransport {
   const channels = new Map<string, RealtimeChannel>();
   const statuses = new Map<string, string>();
+  const pending = new Map<string, Promise<void>>();
   let statusCb: ((s: 'ok' | 'down') => void) | null = null;
   let lastStatus: 'ok' | 'down' | null = null;
 
@@ -135,17 +136,39 @@ export function createPlayerTransport(client: SupabaseClient): PlayerTransport {
     });
   }
 
-  async function joinTopic(topic: string, on: PlayerEventHandler): Promise<void> {
-    const existing = channels.get(topic);
-    if (existing) {
-      const st = statuses.get(topic);
-      if (st === 'SUBSCRIBED') return;
-    }
+  async function establish(topic: string, on: PlayerEventHandler): Promise<void> {
     await jitterWait();
     const ch: RealtimeChannel = client.channel(topic);
     channels.set(topic, ch);
     statuses.set(topic, 'joining');
     await track(topic, ch, on);
+  }
+
+  async function joinTopic(topic: string, on: PlayerEventHandler): Promise<void> {
+    const existing = channels.get(topic);
+    if (existing !== undefined) {
+      if (statuses.get(topic) === 'SUBSCRIBED') return;
+      const inFlight = pending.get(topic);
+      if (inFlight !== undefined) return inFlight;
+      // Not subscribed and not joining: the channel is dead. Drop it before a new one is created,
+      // otherwise its handler keeps firing and chat/sys lines are appended twice.
+      channels.delete(topic);
+      statuses.delete(topic);
+      try {
+        await client.removeChannel(existing);
+      } catch {
+        // The old channel is already gone; a failed teardown must not block the rejoin.
+      }
+    }
+    const started = pending.get(topic);
+    if (started !== undefined) return started;
+    const joining = establish(topic, on);
+    pending.set(topic, joining);
+    try {
+      await joining;
+    } finally {
+      if (pending.get(topic) === joining) pending.delete(topic);
+    }
   }
 
   return {
@@ -183,6 +206,7 @@ export function createPlayerTransport(client: SupabaseClient): PlayerTransport {
       }
       channels.clear();
       statuses.clear();
+      pending.clear();
       statusCb = null;
       lastStatus = null;
     },

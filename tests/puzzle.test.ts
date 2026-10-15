@@ -78,3 +78,65 @@ test('puzzleTimeline at speed 1 and 0.4 (D4, D13)', () => {
   assert.equal(b.watchEnd, 1000 + 1000); assert.equal(b.stepMs, 680);
   assert.equal(b.answerOpen, 1000 + full * 0.4 - 6000);
 });
+
+// P2 decoy: a non-member is any option slot outside the group.
+const nonMemberOpts = (opts: number[][], group: number[]): number[][] =>
+  opts.filter((o) => o.length === 1 && !group.includes(o[0]!));
+test('[P2 decoy] sizes 3..7 x 200 seeds: exactly 2 non-members (arriving X + one decoy outsider), right is X', () => {
+  for (const n of [3, 4, 5, 6, 7]) {
+    for (let seed = 0; seed < 200; seed++) {
+      const group = mk(n);
+      const p2 = genPuzzles({ group, outsiders: outs, rng: mulberry32(seed) })[1]!;
+      const x = (p2.ops[1] as { op: 'enq'; x: number }).x;
+      assert.ok(!group.includes(x), `X must be a non-member n=${n} seed=${seed}`);
+      assert.deepEqual(p2.opts[p2.right], [x], `n=${n} seed=${seed}`);
+      const non = nonMemberOpts(p2.opts, group);
+      assert.equal(non.length, 2, `n=${n} seed=${seed}`);
+      const decoy = non.map((o) => o[0]).find((v) => v !== x);
+      assert.ok(decoy !== undefined && outs.includes(decoy), `decoy n=${n} seed=${seed}`);
+    }
+  }
+});
+test('[P2 decoy] n>=4: picking the first non-member is wrong on a decent share of seeds', () => {
+  for (const n of [4, 5, 6, 7]) {
+    let wrong = 0;
+    for (let seed = 0; seed < 200; seed++) {
+      const group = mk(n);
+      const p2 = genPuzzles({ group, outsiders: outs, rng: mulberry32(seed) })[1]!;
+      const guess = p2.opts.findIndex((o) => !group.includes(o[0]!));
+      if (guess !== p2.right) wrong++;
+    }
+    assert.ok(wrong >= 50, `n=${n} wrong=${wrong}/200`);
+  }
+});
+test('[P2 decoy] outsiders length 2: 4 distinct options, right is X, the other outsider is the decoy', () => {
+  const two = [100, 101];
+  for (const n of [3, 4, 5, 6, 7]) {
+    for (let seed = 0; seed < 200; seed++) {
+      const group = mk(n);
+      const p2 = genPuzzles({ group, outsiders: two, rng: mulberry32(seed) })[1]!;
+      assert.equal(p2.opts.length, 4, `n=${n} seed=${seed}`);
+      assert.equal(new Set(p2.opts.map((o) => JSON.stringify(o))).size, 4, `dup n=${n} seed=${seed}`);
+      p2.opts.forEach((o) => assert.equal(new Set(o).size, o.length, `repeat n=${n} seed=${seed}`));
+      const x = (p2.ops[1] as { op: 'enq'; x: number }).x;
+      assert.deepEqual(p2.opts[p2.right], [x], `n=${n} seed=${seed}`);
+      const non = nonMemberOpts(p2.opts, group).map((o) => o[0]!).sort((a, b) => a - b);
+      assert.deepEqual(non, two, `n=${n} seed=${seed}`);
+    }
+  }
+});
+test('[P2 decoy] outsiders length 1: falls back without throwing, P2 has 4 distinct options with the right one', () => {
+  // Only P2 is checked: P3 needs two outsiders and enqueues undefined with one (pre-existing, not in scope).
+  for (const n of [3, 4, 5, 6, 7]) {
+    for (let seed = 0; seed < 200; seed++) {
+      const group = mk(n);
+      const p2 = genPuzzles({ group, outsiders: [100], rng: mulberry32(seed) })[1]!;
+      assert.equal(p2.opts.length, 4, `n=${n} seed=${seed}`);
+      assert.equal(new Set(p2.opts.map((o) => JSON.stringify(o))).size, 4, `dup n=${n} seed=${seed}`);
+      p2.opts.forEach((o) => assert.equal(new Set(o).size, o.length, `repeat n=${n} seed=${seed}`));
+      const x = (p2.ops[1] as { op: 'enq'; x: number }).x;
+      assert.deepEqual(p2.opts[p2.right], [x], `n=${n} seed=${seed}`);
+      assert.equal(nonMemberOpts(p2.opts, group).length, 1, `fallback n=${n} seed=${seed}`);
+    }
+  }
+});

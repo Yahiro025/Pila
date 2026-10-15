@@ -10,8 +10,8 @@ import { scorePuzzle } from '../lib/score';
 import { rankSlots, topN } from '../lib/rank';
 import { applyOps } from '../lib/puzzle';
 import { T } from '../lib/protocol';
-import type { PuzzleResultPayload } from '../lib/protocol';
-import type { EngineCtx } from '../lib/contracts';
+import type { EventMap, PuzzleResultPayload } from '../lib/protocol';
+import type { EngineCtx, HostSender, Payload } from '../lib/contracts';
 import type { ActionRow, HostState, Slot } from '../lib/types';
 
 function makeState(n: number, speed: number): HostState {
@@ -427,6 +427,42 @@ test('result advances to next puzzle, done after puzzle 2', async () => {
   h.ctx.st.sentStart = true;
   h.ctx.st.deadline = h.clock.now() - 1;
   assert.equal(await puzzleDriver.tick(h.ctx), 'done');
+});
+
+test('[D43] a rejected puzzle group send warns and still sets the answer window', async () => {
+  const h = makeHarness(10);
+  const rooms: string[] = [];
+  const failing: HostSender = {
+    async room<K extends keyof EventMap>(event: K, _payload: Payload<EventMap[K]>): Promise<number> {
+      rooms.push(String(event));
+      return h.clock.now();
+    },
+    async group<K extends keyof EventMap>(_g: number, _event: K, _payload: Payload<EventMap[K]>): Promise<number> {
+      throw new Error('group send failed');
+    },
+    async priv<K extends keyof EventMap>(_pid: string, _event: K, _payload: Payload<EventMap[K]>): Promise<number> {
+      throw new Error('private send failed');
+    },
+    setAudience(): void {},
+    async idle(): Promise<void> {},
+  };
+  const ctx2: EngineCtx = { ...h.ctx, send: failing };
+  const p = puzzleDriver.enter(ctx2, 'watch');
+  await h.clock.advance(2000);
+  await p;
+  assert.deepEqual(rooms, ['puzzle_start'], 'puzzle_start is still sent through critical');
+  const st = ctx2.st;
+  assert.equal(st.sentStart, true);
+  assert.ok(st.stepStart > 0, 'the step clock was set by the critical puzzle_start send');
+  assert.equal(st.answerOpenAt - st.stepStart, 2500 + 1700 * 1);
+  assert.equal(st.deadline, st.answerOpenAt);
+  assert.equal(h.net.events.length, 0, 'nothing reached the network');
+  await h.clock.advance(Math.max(0, st.deadline - h.clock.now()) - 1);
+  assert.equal(await puzzleDriver.tick(ctx2), 'idle');
+  await h.clock.advance(1);
+  assert.equal(await puzzleDriver.tick(ctx2), 'advanced');
+  assert.equal(st.step, 'answer');
+  assert.equal(st.deadline, st.answerOpenAt + 15000);
 });
 
 test('skip sets deadline to now', async () => {

@@ -16,8 +16,9 @@ import type {
   EvFinal,
   EvSync,
 } from './protocol';
-import { T, PACE } from './protocol';
+import { T, PACE, GNAMES } from './protocol';
 import { puzzleTimeline } from './puzzle';
+import { SYS } from './copy';
 
 export type PlayerAction =
   | { type: 'joined'; slot: Slot }
@@ -78,6 +79,42 @@ export function initialPlayer(code: string, pid: string, nick: string): PlayerSt
 
 
 const CHAT_CAP = 60;
+
+/**
+ * Which channel may carry which event (review item 4, trust). The player client subscribes to
+ * three channels - `room-{code}`, `p-{pid}` and `grp-{code}-{g}` (lib/protocol.ts) - and an event
+ * that arrives on any other channel is ignored, so a forged host-only broadcast cannot spoof a
+ * role, an order or a score.
+ */
+export type ChannelKind = 'room' | 'priv' | 'grp';
+
+const CHANNEL_EVENTS: Record<ChannelKind, readonly string[]> = {
+  room: ['start', 'round_start', 'accuse_open', 'result', 'puzzle_start', 'puzzle_result', 'chat_toggle', 'final'],
+  priv: ['you', 'role', 'sync'],
+  grp: ['order', 'line', 'puzzle', 'chat'],
+};
+
+export function channelAllowsEvent(kind: ChannelKind, event: string): boolean {
+  return CHANNEL_EVENTS[kind].indexOf(event) !== -1;
+}
+
+/**
+ * Group guard (review item 3): `EvSync.g` may be -1 for a slot that is in no group, and a player
+ * state that never received `you` has no `g` at all. Group traffic (group subscription, group
+ * chat) is only ever sent when this holds.
+ */
+export function hasGroup(g: unknown): g is number {
+  return typeof g === 'number' && Number.isInteger(g) && g >= 0;
+}
+
+/** The player's group name, derived from `g` or from the roster, or undefined when he has no group. */
+function groupLabel(s: PlayerState): string | undefined {
+  const known = s.g;
+  const fromRoster = s.slot === undefined ? undefined : s.grp[s.slot];
+  const g = hasGroup(known) ? known : fromRoster;
+  if (g === undefined || !hasGroup(g) || g >= GNAMES.length) return undefined;
+  return GNAMES[g];
+}
 
 function isRecord(v: unknown): v is Record<string, unknown> {
   return typeof v === 'object' && v !== null && !Array.isArray(v);
@@ -181,6 +218,9 @@ function onRoundStart(s: PlayerState, p: unknown): PlayerState | null {
   else if (s.pendingLine !== undefined && s.pendingLine.r === r) line = { order: s.pendingLine.order.slice(), at: s.pendingLine.at, r: s.pendingLine.r };
   let pendingLine: PlayerState['pendingLine'] = undefined;
   if (s.pendingLine !== undefined && s.pendingLine.r > r) pendingLine = { order: s.pendingLine.order.slice(), at: s.pendingLine.at, r: s.pendingLine.r };
+  // D42 (demo 566): the round's local sys line, `Round n · Grupo X`. Rounds are 1-based.
+  const label = groupLabel(s);
+  const chat = label === undefined ? s.chat : appendChat(s.chat, sysLine(SYS.round(r + 1, label)));
   const next: PlayerState = {
     ...s,
     phase: 'round',
@@ -197,6 +237,7 @@ function onRoundStart(s: PlayerState, p: unknown): PlayerState | null {
     orderR: keepOrder ? s.orderR : -1,
     line,
     pendingLine,
+    chat,
   };
   return next;
 }
@@ -292,6 +333,8 @@ function onPuzzleStart(s: PlayerState, p: unknown): PlayerState | null {
     answered: false,
     puzzleResult: undefined,
     line: undefined,
+    // D42 (demo 638): the puzzle's local sys line, `Puzzle n / 3`. Puzzles are 1-based.
+    chat: appendChat(s.chat, sysLine(SYS.puzzle(pu + 1))),
     puzzle: keepPuzzle ? { p: s.puzzle!.p, names: s.puzzle!.names.slice(), ops: s.puzzle!.ops.map((o) => ({ ...o })), ask: s.puzzle!.ask, opts: s.puzzle!.opts.map((o) => o.slice()) } : undefined,
   };
   return next;

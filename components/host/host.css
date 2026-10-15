@@ -1,6 +1,6 @@
 /* Host styles, all scoped under .host. Every font is px/rem and >= 18px. */
 
-.host{display:flex;flex-direction:column;gap:14px;min-width:0}
+.host{display:flex;flex-direction:column;gap:14px;min-width:0;font-size:18px}
 .host .screen{background:var(--screen);color:var(--screen-ink);border-radius:14px;border:1px solid var(--screen-line);overflow:hidden;min-height:430px;display:flex;flex-direction:column}
 .host .screen-bar{display:flex;justify-content:space-between;padding:8px 14px;font-size:18px;font-weight:500;font-family:var(--f-mono);letter-spacing:.1em;color:var(--screen-mute);border-bottom:1px solid var(--screen-line)}
 .host .join-head{display:flex;justify-content:space-between;align-items:flex-end;gap:12px;flex-wrap:wrap}
@@ -128,3 +128,22 @@
 .host .chat-f{font-size:18px}
 
 @media (max-width:760px){.host .lane:not(.stack){flex-direction:column;align-items:stretch}.host .lane:not(.stack) .end{width:auto;flex-direction:row;gap:8px;align-items:baseline}.host .lane:not(.stack) .end.rear{order:3}.host .code,.host .count b{font-size:36px}.host .gt .gtg{display:none}}
+
+/* ---- Wave 4 (D31): art is decorative and additive. No text or font rule here. ----
+   Avatar and crown images are optional: Art renders nothing (and no box) when the
+   file is missing or fails to load, so a failed asset leaves the Wave 2 screen. */
+.host .art-avatar{flex:none;width:24px;height:24px;object-fit:cover;border-radius:50%;vertical-align:middle}
+.host .art-avatar.pod{width:64px;height:64px;margin-right:10px}
+.host .art-crown{display:block;width:84px;height:56px;object-fit:contain;margin:0 auto 2px}
+
+/* Host backdrops, chosen by phase/step (plan Section 11 mapping). The artwork is one
+   background layer, so it can never move layout. Two dark gradient layers sit above
+   it: the lightest point is alpha .80 and every point is >= .76, at or above the
+   required .72, so the light host ink keeps >= 4.5:1 contrast over any artwork. With
+   no image (a missing file) only those gradients paint over the unchanged --screen
+   colour; with no backdrop class the screen is byte-identical to the Wave 2 screen. */
+.host.bg-lobby .screen{background-image:radial-gradient(circle at 50% 32%,rgba(0,0,0,.16),rgba(0,0,0,.55) 75%),linear-gradient(rgba(0,0,0,.76),rgba(0,0,0,.76)),url('/assets/backdrops/bg-lobby.webp');background-size:cover;background-position:center;background-repeat:no-repeat}
+.host.bg-lineup .screen{background-image:radial-gradient(circle at 50% 32%,rgba(0,0,0,.16),rgba(0,0,0,.55) 75%),linear-gradient(rgba(0,0,0,.76),rgba(0,0,0,.76)),url('/assets/backdrops/bg-lineup.webp');background-size:cover;background-position:center;background-repeat:no-repeat}
+.host.bg-accusation .screen{background-image:radial-gradient(circle at 50% 32%,rgba(0,0,0,.16),rgba(0,0,0,.55) 75%),linear-gradient(rgba(0,0,0,.76),rgba(0,0,0,.76)),url('/assets/backdrops/bg-accusation.webp');background-size:cover;background-position:center;background-repeat:no-repeat}
+.host.bg-results .screen{background-image:radial-gradient(circle at 50% 32%,rgba(0,0,0,.16),rgba(0,0,0,.55) 75%),linear-gradient(rgba(0,0,0,.76),rgba(0,0,0,.76)),url('/assets/backdrops/bg-results.webp');background-size:cover;background-position:center;background-repeat:no-repeat}
+.host.bg-clues .screen{background-image:radial-gradient(circle at 50% 32%,rgba(0,0,0,.16),rgba(0,0,0,.55) 75%),linear-gradient(rgba(0,0,0,.76),rgba(0,0,0,.76)),url('/assets/backdrops/bg-clues.webp');background-size:cover;background-position:center;background-repeat:no-repeat}

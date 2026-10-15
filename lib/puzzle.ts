@@ -179,13 +179,16 @@ export function genPuzzles(a: { group: Slot[]; outsiders: Slot[]; rng: Rng }): P
     names2[3] as Slot | undefined,
     names2[0] as Slot | undefined,
   ];
-  const filler2 = outsiders.filter((o) => o !== x2);
-  const d2 = collectSingleDistractors(
-    pre2.filter((v): v is Slot => v !== undefined && v !== x2),
-    filler2,
-    x2,
-    3
-  );
+  const members2 = pre2.filter((v): v is Slot => v !== undefined && v !== x2);
+  // Decoy outsider Y (a second non-member, not X), taken from the same shuffled pool so no extra
+  // rng draws are made. With Y present the arriving X is not the only non-member, so the rear
+  // can only be told apart by watching. Without a second outsider, fall back to 3 members.
+  const groupSet2 = new Set<Slot>(group);
+  const decoy2 = pool2.find((o, i) => i > 0 && o !== x2 && !groupSet2.has(o));
+  const d2: Slot[] =
+    decoy2 !== undefined
+      ? [decoy2, ...collectSingleDistractors(members2, [], x2, 2)]
+      : collectSingleDistractors(members2, outsiders.filter((o) => o !== x2), x2, 3);
   const all2 = shuffle([[x2], ...d2.map((d) => [d])], rng);
   const r2 = all2.findIndex((o) => o.length === 1 && o[0] === x2);
   const p2: Puzzle = {

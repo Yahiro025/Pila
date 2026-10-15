@@ -14,10 +14,11 @@ function buildNicksGrp(st: HostState): { nicks: string[]; grp: number[]; n: numb
   const maxSlot = st.players.reduce((a, p) => (p.slot > a ? p.slot : a), 0);
   const size = maxSlot + 1;
   const nicks: string[] = new Array<string>(size).fill('');
-  const grp: number[] = new Array<number>(size).fill(0);
+  // -1 = the slot belongs to no group (a player whose join committed after the host's last pull
+  // was still included in "Simulan"; he must never inherit group 0's order/line/puzzle).
+  const grp: number[] = new Array<number>(size).fill(-1);
   for (const p of st.players) {
     nicks[p.slot] = p.nick;
-    grp[p.slot] = 0;
   }
   if (st.groups.length > 0) {
     for (const g of st.groups) {
@@ -34,7 +35,7 @@ function groupOfSlot(st: HostState, slot: Slot, grp: number[]): number {
     if (g.members.includes(slot)) return g.g;
   }
   const v = grp[slot];
-  return typeof v === 'number' ? v : 0;
+  return typeof v === 'number' ? v : -1;
 }
 
 function windowFields(speed: number): { wr: number; wa: number; wm: number; wc: number; wans: number } {
@@ -71,13 +72,20 @@ export function buildSync(st: HostState, slot: Slot, serverNow = 0): EvSync {
     } else if (st.step === 'result') {
       t0 = st.stepStart;
       dur = st.deadline > st.stepStart ? st.deadline - st.stepStart : 0;
+    } else if (st.step === 'role') {
+      // [RF2] this round's own frame: t0 is the `round_start` send time. `galawStart` still holds the
+      // PREVIOUS round's memorize deadline (round.ts only writes it on `memorize`), so deriving the
+      // role window from it would put t0/dur ~28 s in the past and a refreshing phone would compute
+      // the wrong step.
+      t0 = st.stepStart;
+      dur = st.deadline > st.stepStart ? st.deadline - st.stepStart : 0;
     } else {
       const base = st.galawStart > 0 ? st.galawStart - w.wr - w.wa : st.stepStart;
       t0 = base;
       dur = st.deadline > base ? st.deadline - base : 0;
     }
   } else if (st.phase === 'puzzle') {
-    const pz = st.groups.length > 0 ? st.puzzles[g]?.[st.r] : undefined;
+    const pz = g >= 0 && st.groups.length > 0 ? st.puzzles[g]?.[st.r] : undefined;
     if (pz !== undefined) {
       const opsLen = pz.ops.length;
       const watchDur = scaled(T.PUZ_WATCH_MS + opsLen * T.PUZ_STEP_MS, st.speed);
@@ -104,7 +112,7 @@ export function buildSync(st: HostState, slot: Slot, serverNow = 0): EvSync {
 
   let order: Slot[] | undefined;
   let line: { order: Slot[]; at: number } | undefined;
-  if (st.phase === 'round') {
+  if (st.phase === 'round' && g >= 0) {
     const gg = st.groups.find((x) => x.g === g);
     if (gg !== undefined && gg.order.length > 0) order = gg.order.slice();
     if (gg !== undefined && gg.cutAt !== null) {
@@ -113,7 +121,7 @@ export function buildSync(st: HostState, slot: Slot, serverNow = 0): EvSync {
   }
 
   let puzzle: EvSync['puzzle'] = undefined;
-  if (st.phase === 'puzzle') {
+  if (st.phase === 'puzzle' && g >= 0) {
     const pz = st.puzzles[g]?.[st.r];
     if (pz !== undefined) {
       puzzle = {
@@ -193,7 +201,13 @@ export function buildView(st: HostState, serverNow = 0): HostView {
   const groups = st.groups.map((gg) => {
     let answered = 0;
     let of = gg.members.length;
-    if (st.phase === 'round' && (st.step === 'accuse' || st.step === 'result')) {
+    if (st.phase === 'round' && st.step === 'accuse') {
+      answered = Object.values(gg.accuse).filter((v) => v !== undefined).length;
+      // Spec §8: the host screen never shows roles or the Sumingit before the result step. A fair
+      // round has no Sumingit, so subtracting one would shrink only the fair round's denominator
+      // ("x / 60" vs "x / 48") and identify it while the accuse window is still open.
+      of = gg.members.length;
+    } else if (st.phase === 'round' && st.step === 'result') {
       answered = Object.values(gg.accuse).filter((v) => v !== undefined).length;
       of = gg.members.length - (gg.sumingit !== -1 ? 1 : 0);
     } else if (st.phase === 'puzzle' && (st.step === 'answer' || st.step === 'result')) {
@@ -203,7 +217,9 @@ export function buildView(st: HostState, serverNow = 0): HostView {
     const base = {
       g: gg.g,
       name: (GNAMES[gg.g % GNAMES.length] as string) ?? `Grupo ${gg.g + 1}`,
-      order: (gg.cutAt !== null ? gg.after : gg.order).slice(),
+      // The post-cut line only reaches the shared host screen at the result step; before that the
+      // chip that moved would name the Sumingit (GroupCard highlights it).
+      order: (showSecret && gg.cutAt !== null ? gg.after : gg.order).slice(),
       answered,
       of,
     };

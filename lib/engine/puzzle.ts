@@ -22,6 +22,11 @@ function ensureScoreSize(st: EngineCtx['st'], need: number): void {
   while (st.score.length < need) st.score.push(0);
 }
 
+/** A rejected non-critical send must never corrupt the step clock (D43): it only warns. */
+function warnOnly(e: unknown): void {
+  console.warn(e);
+}
+
 async function enterWatch(ctx: EngineCtx, restore: boolean): Promise<void> {
   const st = ctx.st;
   if (restore && st.sentStart) return;
@@ -48,20 +53,23 @@ async function enterWatch(ctx: EngineCtx, restore: boolean): Promise<void> {
     () => ctx.send.room('puzzle_start', () => ({ p, t0: ctx.clock.now(), dur, wans })),
     () => ctx.clock.now(),
   );
-  for (let g = 0; g < st.groups.length; g++) {
-    const pz = st.puzzles[g]?.[st.r];
-    if (pz === undefined) continue;
-    await ctx.send.group(g, 'puzzle', {
-      p: st.r,
-      names: pz.names.slice(),
-      ops: pz.ops.map(cloneOp),
-      ask: pz.ask,
-      opts: pz.opts.map((o) => o.slice()),
-    });
-  }
+  // D43: the step clock comes from the critical send's own values; the group sends below can reject.
   st.stepStart = t0;
   st.answerOpenAt = t0 + dur - wans;
   st.deadline = st.answerOpenAt;
+  for (let g = 0; g < st.groups.length; g++) {
+    const pz = st.puzzles[g]?.[st.r];
+    if (pz === undefined) continue;
+    await ctx.send
+      .group(g, 'puzzle', {
+        p: st.r,
+        names: pz.names.slice(),
+        ops: pz.ops.map(cloneOp),
+        ask: pz.ask,
+        opts: pz.opts.map((o) => o.slice()),
+      })
+      .catch(warnOnly);
+  }
   st.sentStart = true;
   ctx.changed();
 }
