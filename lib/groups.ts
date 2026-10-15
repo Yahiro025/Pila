@@ -53,7 +53,13 @@ export function drawRound(a: {
     }
     const chosen = pick(candidates, rng);
     const idx = ord.indexOf(chosen);
-    if (idx < 2 && ord.length >= 3) {
+    // A two-player group has only one legal cut position: Sumingit must
+    // start at index 1 so the engine can accept a move to the front.
+    if (ord.length === 2 && idx === 0) {
+      const tmp = ord[0] as Slot;
+      ord[0] = ord[1] as Slot;
+      ord[1] = tmp;
+    } else if (idx < 2 && ord.length >= 3) {
       const j = 2 + Math.floor(rng() * (ord.length - 2));
       const tmp = ord[idx] as Slot;
       ord[idx] = ord[j] as Slot;

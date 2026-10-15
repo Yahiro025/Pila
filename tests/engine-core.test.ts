@@ -114,7 +114,7 @@ async function startWithAdvance(
   await clock.advance(2000);
 }
 
-test('lobby close needs >= 10 players', async () => {
+test('lobby close needs >= MIN_PLAYERS players', async () => {
   const clock = new FakeClock(1_000_000);
   const backend = new FakeBackend(clock);
   const net = new FakeNetwork(clock);
@@ -152,6 +152,104 @@ test('you goes to each pid before start and start.nicks matches', async () => {
   for (const i of youIdx) assert.ok(i < startIdx);
   const startPayload = sends[startIdx]?.payload as { nicks: string[]; grp: number[] };
   for (let s = 0; s < 10; s++) assert.equal(startPayload.nicks[s], `nick${s}`);
+});
+
+test('a timer tick cannot advance the first round while slow opening sends are unfinished', async () => {
+  const clock = new FakeClock();
+  const backend = new FakeBackend(clock);
+  const net = new FakeNetwork(clock);
+  const raw = net.hostTransport();
+  let delayed = false;
+  const send = new SendQueue({
+    ...raw,
+    priv: async (pid, event, payload) => {
+      if (event === 'role' && !delayed) {
+        delayed = true;
+        await clock.sleep(5000);
+      }
+      await raw.priv(pid, event, payload);
+    },
+  }, clock);
+  const room = await backend.createRoom();
+  for (let i = 0; i < 10; i++) await backend.joinRoom(room.code, pidOf(i), `nick${i}`);
+  const engine = createEngine({ backend, send, clock, rng: mulberry32(7), ...room, speed: 1 });
+  const pull = await backend.hostPull(room.code, room.hostKey, 0);
+  engine.onActions([], pull.players);
+  const starting = engine.startGame();
+  await clock.advance(2000);
+  assert.equal(delayed, true);
+  const ticking = engine.tick();
+  await clock.advance(1);
+  const stepDuringOpening = engine.getState().step;
+  await clock.advance(15_000);
+  await Promise.all([starting, ticking]);
+  assert.equal(stepDuringOpening, 'role', 'opening sends must finish before any timed transition');
+  assert.equal(net.events.some((event) => event.event === 'accuse_open'), false);
+});
+
+test('simultaneous group chat attempts are admitted once per group and relayed through the paced host', async () => {
+  const { clock, engine, net } = await setupGame(60);
+  const starting = engine.startGame();
+  await clock.advance(15_000);
+  await starting;
+  const state = engine.getState();
+  state.phase = 'round';
+  state.step = 'accuse';
+  state.accuseOpenAt = clock.now() - 3000;
+  state.deadline = clock.now() + 12_000;
+  const rows = state.players.map((player, i) => ({
+    id: i + 1, pid: player.pid, kind: 'chat',
+    payload: { kind: 'chat', text: '<hello>' }, created_at: clock.now(),
+  } as unknown as ActionRow));
+  engine.onActions(rows, []);
+  await clock.advance(2000);
+  const sent = net.events.filter((event) => event.kind === 'send' && event.event === 'chat');
+  assert.equal(sent.length, 12);
+  assert.equal(new Set(sent.map((event) => event.channel)).size, 12);
+  assert.deepEqual(sent[0]?.payload, { slot: 0, text: '<hello>', id: 1 });
+  engine.onActions(rows, []);
+  await clock.advance(2000);
+  assert.equal(net.events.filter((event) => event.kind === 'send' && event.event === 'chat').length, 12);
+});
+
+test('host never relays chat outside its window or while chat is switched off', async () => {
+  const { clock, engine, net } = await setupGame(10);
+  await startWithAdvance(engine, clock);
+  const state = engine.getState();
+  const chat = (id: number): ActionRow => ({ id, pid: pidOf(0), kind: 'chat', payload: { kind: 'chat', text: 'hi' }, created_at: clock.now() } as unknown as ActionRow);
+  engine.onActions([chat(1)], []);
+  state.step = 'accuse';
+  state.accuseOpenAt = clock.now() - 3000;
+  state.deadline = clock.now() + 12_000;
+  state.chatOn = false;
+  engine.onActions([chat(2)], []);
+  state.chatOn = true;
+  state.deadline = clock.now() + 1500;
+  engine.onActions([chat(3)], []);
+  await clock.advance(2000);
+  assert.equal(net.events.some((event) => event.event === 'chat'), false);
+});
+
+test('host refresh preserves chat group and player cooldowns', async () => {
+  const { clock, engine, net, backend, send, code, hostKey } = await setupGame(10);
+  await startWithAdvance(engine, clock);
+  const state = engine.getState();
+  state.step = 'accuse';
+  state.accuseOpenAt = clock.now() - 3000;
+  state.deadline = clock.now() + 12_000;
+  const chat = (id: number, player: number): ActionRow => ({ id, pid: pidOf(player), kind: 'chat', payload: { kind: 'chat', text: `hello${id}` }, created_at: clock.now() });
+  engine.onActions([chat(1, 0)], []);
+  await clock.advance(100);
+  const restored = createEngine({ backend, send, clock, rng: mulberry32(7), code, hostKey, speed: 1 }, engine.getState());
+  restored.onActions([chat(2, 2)], []); // Same group, different player.
+  await clock.advance(3100);
+  restored.onActions([chat(3, 0)], []); // Group gap expired, self cooldown has not.
+  await clock.advance(100);
+  assert.equal(net.events.filter((event) => event.kind === 'send' && event.event === 'chat').length, 1);
+  await clock.advance(3000);
+  restored.onActions([chat(4, 0)], []);
+  await clock.advance(100);
+  assert.equal(net.events.filter((event) => event.kind === 'send' && event.event === 'chat').length, 2);
 });
 
 test('lobby hello gets no reply, later hello gets one private sync and is rate-limited', async () => {

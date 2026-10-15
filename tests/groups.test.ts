@@ -9,16 +9,11 @@ test('groupCount', () => {
   assert.equal(groupCount(10), 2); assert.equal(groupCount(12), 2); assert.equal(groupCount(13), 3);
   assert.equal(groupCount(60), 12); assert.equal(groupCount(6), 2); assert.equal(groupCount(7), 2);
 });
-test('[RF1] sizes are 4..6 for every N in 10..60 (D3)', () => {
-  for (let n = 10; n <= 60; n++) {
+test('[RF1] sizes are 2..6 for every N in 4..60 (D3)', () => {
+  for (let n = 4; n <= 60; n++) {
     const { members } = assignGroups(slots(n));
-    for (const m of members) assert.ok(m.length >= 4 && m.length <= 6, `N=${n} size=${m.length}`);
+    for (const m of members) assert.ok(m.length >= 2 && m.length <= 6, `N=${n} size=${m.length}`);
     assert.equal(members.flat().length, n);
-  }
-});
-test('[RF1] sizes 3..5 for N 6..9 (MIN_PLAYERS lowered)', () => {
-  for (let n = 6; n <= 9; n++) {
-    for (const m of assignGroups(slots(n)).members) assert.ok(m.length >= 3 && m.length <= 5);
   }
 });
 test('group = slot % G', () => {
@@ -35,8 +30,8 @@ test('fair round has no Sumingit and leaves used untouched', () => {
   const r = drawRound({ members, fair: true, used: [], rng: mulberry32(2) });
   assert.ok(r.sumingit.every((s) => s === -1)); assert.deepEqual(r.used, []);
 });
-test('[RF1] 800 draws: order is a permutation, Sumingit in group, index >= 2, no repeat across two rounds', () => {
-  for (const n of [10, 11, 13, 14, 17, 22, 57, 60]) {
+test('[RF1] 800 draws: pairs put Sumingit at index 1; larger groups at index >= 2; no repeats', () => {
+  for (const n of [4, 5, 10, 11, 13, 14, 17, 22, 57, 60]) {
     for (let seed = 0; seed < 100; seed++) {
       const rng = mulberry32(seed * 7919 + n);
       const { members } = assignGroups(slots(n));
@@ -45,7 +40,9 @@ test('[RF1] 800 draws: order is a permutation, Sumingit in group, index >= 2, no
       members.forEach((m, g) => {
         for (const r of [r1, r2]) {
           assert.deepEqual([...r.order[g]!].sort((a, b) => a - b), m);
-          const s = r.sumingit[g]!; assert.ok(m.includes(s)); assert.ok(r.order[g]!.indexOf(s) >= 2);
+          const s = r.sumingit[g]!;
+          assert.ok(m.includes(s));
+          assert.ok(r.order[g]!.indexOf(s) >= (m.length === 2 ? 1 : 2));
         }
         assert.notEqual(r1.sumingit[g], r2.sumingit[g]);
       });

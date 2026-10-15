@@ -64,12 +64,30 @@ test('1. n=60,seed=1: reaches final; 3 round + 3 puzzle results; podium is top 3
   assert.deepEqual(final.podium, expectedPodium(final.tot));
 });
 
-test('2. [RF1] n=10,13,14,17,59 all reach final', async () => {
-  for (const n of [10, 13, 14, 17, 59]) {
+test('2. [RF1] n=4,10,13,14,17,59 all reach final', async () => {
+  for (const n of [4, 10, 13, 14, 17, 59]) {
     const log = await runGame({ n, seed: 4 });
     assert.ok(log.finalPayload !== null, `n=${n} reached final`);
     assert.equal(roundResults(log).length, 3, `n=${n} has 3 round results`);
     assert.equal(puzzleResults(log).length, 3, `n=${n} has 3 puzzle results`);
+    if (n === 4) {
+      const groups = startGrp(log).reduce<number[]>((counts, g) => {
+        counts[g] = (counts[g] ?? 0) + 1;
+        return counts;
+      }, []);
+      assert.deepEqual(groups, [2, 2], 'four players form two groups of two');
+      const orders = sendPayloads(log, 'order') as Array<{ r: number; order: number[] }>;
+      for (const result of roundResults(log).filter((r) => !r.s.every((slot) => slot === -1))) {
+        result.s.forEach((sumingit, g) => {
+          if (sumingit < 0) return;
+          const order = orders.find((row) => row.r === result.r && row.order.includes(sumingit));
+          assert.ok(order, `round ${result.r} group ${g} has an opening order`);
+          assert.equal(order.order.indexOf(sumingit), 1, 'Sumingit can cut from index 1');
+        });
+      }
+      const lines = sendPayloads(log, 'line') as Array<{ r: number }>;
+      assert.ok(lines.length > 0, 'two-player groups complete at least one real cut');
+    }
   }
 });
 

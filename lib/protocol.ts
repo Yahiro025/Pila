@@ -1,7 +1,7 @@
 import type { Slot, Role, Op, Ask, HostState } from './types';
 
 export const MAX_PLAYERS = 60;
-export const MIN_PLAYERS = 10;
+export const MIN_PLAYERS = 4;
 export const ROUNDS = 3;
 export const PUZZLES = 3;
 
@@ -51,7 +51,7 @@ export interface PuzzleResultPayload {
   p: number; ans: number[]; d: number[]; top: TopRow[]; rk: number[]; mv: number[]; tot: number[];
 }                                                                           // ans[g] = right option index
 export interface EvChatToggle { on: boolean }
-export interface EvChat { slot: Slot; text: string }
+export interface EvChat { slot: Slot; text: string; id?: number }
 export interface EvFinal { podium: TopRow[]; rk: number[]; tot: number[] }
 
 export interface EvSync {                                                  // D5, D6, D22

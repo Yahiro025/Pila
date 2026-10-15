@@ -1,6 +1,6 @@
 # Pila runbook
 
-Pila uses a browser host and Supabase Free. Keep the host tab open, in front, and awake throughout the game. No deployment or Supabase setup is performed by the local build gates.
+Pila supports 4–60 players with a browser host and Supabase Free. The deployed website and project are listed in [DEPLOYMENT.md](DEPLOYMENT.md). Keep one host tab open, in front, and awake throughout the game. Local build gates do not change cloud configuration.
 
 ## G0 — Configure and open the app
 
@@ -48,7 +48,15 @@ Share the host at 1920×1080 in Teams. Verify lobby, every round step, puzzle, r
 
 ## G4 — Deployed rehearsal
 
-Deploy the repository to Vercel Hobby, setting the same two environment variables. Repeat G0's page checks, G1, and G2 against the deployed URL, then repeat G3 on the actual sharing setup. Deployment and remote configuration are user-run steps.
+The repository is deployed to Vercel Hobby with both environment variables configured. Updates to `main` deploy through the connected GitHub repository. After an update, refresh the host and player tabs to load the current client code. Repeat G0's page checks, G1, and G2 against the deployed URL, then repeat G3 on the actual sharing setup.
+
+For a complete network rehearsal without browser interaction, run this command from the repository root:
+
+```powershell
+node --env-file=.env.local --import tsx scripts/live-rehearsal.ts 4
+```
+
+The script creates a disposable test room, joins the requested number of bots, and runs every round and puzzle at test speed. It reports traffic and errors, then exits. Use `60` for the capacity test. Run one rehearsal at a time because the Supabase project shares one Realtime quota across rooms. The traffic report counts Realtime broadcasts plus deliveries; database action RPCs are reported separately. A successful bot run still needs the Supabase log check in G2.
 
 ## G5 — Day before class
 

@@ -6,6 +6,7 @@ export type Slot = number;                 // 0..59, set by join_room
 
 export type Action =
   | { kind: 'hello' }
+  | { kind: 'chat'; text: string }
   | { kind: 'cut';    r: number; at: number }           // new index in line (0 = front)
   | { kind: 'bluff';  r: number }
   | { kind: 'accuse'; r: number; pick: Slot | -1 }      // -1 = Walang sumingit
@@ -75,6 +76,7 @@ export interface HostState {
   speed: number;               // 1, or 0.4 with ?fast=1 on /host (D4)
   lastResult: ResultPayload | PuzzleResultPayload | null;
   helloSeen: Record<string, number>;               // pid -> last hello server-ms (rate limit)
+  chatSeen?: { self: Record<string, number>; group: Record<string, number> }; // D56; optional for older saved rooms
 }
 
 export interface PlayerState {

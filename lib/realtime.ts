@@ -181,16 +181,6 @@ export function createPlayerTransport(client: SupabaseClient): PlayerTransport {
     async joinGroup(code: string, g: number, on: PlayerEventHandler): Promise<void> {
       await joinTopic(grpCh(code, g), on);
     },
-    async sendChat(code: string, g: number, payload: { slot: number; text: string }): Promise<void> {
-      const topic = grpCh(code, g);
-      let ch = channels.get(topic);
-      if (!ch) {
-        ch = client.channel(topic);
-        channels.set(topic, ch);
-      }
-      const res = await ch.send({ type: 'broadcast', event: 'chat', payload });
-      if (res !== 'ok') throw new Error(`chat send failed: ${res}`);
-    },
     onStatus(cb: (s: 'ok' | 'down') => void): void {
       statusCb = cb;
       emitStatus();

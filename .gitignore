@@ -47,3 +47,6 @@ tmp-scaffold/
 *.tsbuildinfo
 next-env.d.ts
 .commandcode/ 
+
+# Supabase CLI cache
+/supabase/.temp/

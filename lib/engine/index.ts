@@ -10,6 +10,7 @@ import type {
 } from '../contracts';
 import type { ActionRow, HostState, Slot } from '../types';
 import { MIN_PLAYERS, PACE, T } from '../protocol';
+import { canSend } from '../chat-rules';
 import { assignGroups, pickFairRound } from '../groups';
 import type { Rng } from '../rng';
 import { roundDriver } from './round';
@@ -58,6 +59,9 @@ export function createEngine(deps: EngineDeps, restored?: HostState, drivers?: D
   let needsRestore = restored !== undefined;
   let pendingPhaseEnter: { phase: 'puzzle' | 'final'; step: string } | null = null;
   let pausedAt: number | null = restored?.paused === true ? clock.now() : null;
+  let starting = false;
+  const chatSeen = st.chatSeen ?? { self: {}, group: {} };
+  st.chatSeen = chatSeen;
 
   function notify(): void {
     for (const fn of [...subs]) {
@@ -191,6 +195,26 @@ export function createEngine(deps: EngineDeps, restored?: HostState, drivers?: D
       if (row.id > st.lastActionId) st.lastActionId = row.id;
       const slot = slotOf(row.pid);
       if (slot === undefined) continue;
+      if (row.kind === 'chat') {
+        if (row.payload.kind !== 'chat' || typeof row.payload.text !== 'string') continue;
+        const live = (st.phase === 'round' && st.step === 'accuse') || (st.phase === 'puzzle' && st.step === 'answer');
+        if (!live) continue;
+        const g = st.groups.findIndex((group) => group.members.includes(slot));
+        if (g < 0) continue;
+        const openAt = st.phase === 'round' ? st.accuseOpenAt : st.answerOpenAt;
+        if (!Number.isFinite(row.created_at) || row.created_at < openAt || row.created_at >= st.deadline - PACE.CHAT_CLOSE_LEAD_MS) continue;
+        const key = `${st.phase}:${st.r}:${g}`;
+        const now = clock.now();
+        const allowed = canSend({ live, hostOn: st.chatOn, text: row.payload.text, now,
+          lastSelf: chatSeen.self[row.pid] ?? Number.NEGATIVE_INFINITY,
+          lastGroup: chatSeen.group[key] ?? Number.NEGATIVE_INFINITY,
+          openAt, closesAt: st.deadline, g });
+        if (!allowed.ok) continue;
+        chatSeen.self[row.pid] = now;
+        chatSeen.group[key] = now;
+        void send.group(g, 'chat', { slot, text: allowed.text, id: row.id }).catch((error: unknown) => { console.warn(error); });
+        continue;
+      }
       if (row.kind === 'hello') {
         if (st.phase === 'lobby') continue;
         const now = clock.now();
@@ -217,6 +241,16 @@ export function createEngine(deps: EngineDeps, restored?: HostState, drivers?: D
   }
 
   async function startGame(): Promise<void> {
+    if (starting) return;
+    starting = true;
+    try {
+      await openGame();
+    } finally {
+      starting = false;
+    }
+  }
+
+  async function openGame(): Promise<void> {
     keepCtxFresh();
     if (st.players.length < MIN_PLAYERS) throw new Error('not enough players');
     await backend.closeLobby(deps.code, deps.hostKey);
@@ -278,6 +312,9 @@ export function createEngine(deps: EngineDeps, restored?: HostState, drivers?: D
   }
 
   async function tick(): Promise<void> {
+    // The host polling loop runs while startGame awaits network sends. Those opening sends
+    // own the first round until its deadline and every group's order have been installed.
+    if (starting) return;
     keepCtxFresh();
     if (st.paused) return;
     if (needsRestore) {

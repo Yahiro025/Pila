@@ -45,6 +45,31 @@ test('[RF1] n=3: every P3 option has the same length as the answer (no eliminati
     p3.opts.forEach((o) => assert.equal(o.length, len, `n=3 seed=${seed}`));
   }
 });
+test('[RF1] two-player groups: all puzzles have four distinct options and P3 stays singleton', () => {
+  for (let seed = 0; seed < 200; seed++) {
+    const ps = genPuzzles({ group: [0, 1], outsiders: [2, 3], rng: mulberry32(seed) });
+    assert.equal(ps.length, 3, `seed=${seed}`);
+    ps.forEach((p) => {
+      assert.equal(p.opts.length, 4, `seed=${seed} ask=${p.ask}`);
+      assert.equal(new Set(p.opts.map((o) => JSON.stringify(o))).size, 4, `seed=${seed} ask=${p.ask}`);
+    });
+    const p3 = ps[2]!;
+    const truth = applyOps(p3.names, p3.ops);
+    assert.deepEqual(p3.opts[p3.right], truth, `seed=${seed}`);
+    p3.opts.forEach((option) => assert.equal(option.length, truth.length, `seed=${seed}`));
+  }
+});
+test('two-player P3 explanation tracks the enqueued name dequeued third', () => {
+  const [p3] = genPuzzles({ group: [0, 1], outsiders: [2, 3], rng: mulberry32(0) }).slice(2);
+  const nicks = ['Ana', 'Ben', 'Cora', 'Dino'];
+  const x = (p3!.ops[2] as { op: 'enq'; x: number }).x;
+  const y = (p3!.ops[3] as { op: 'enq'; x: number }).x;
+  const [a, b] = p3!.names;
+  assert.equal(
+    explainPuzzle(p3!, nicks, p3!.right),
+    `Tinawag sina ${nicks[a!]} at ${nicks[b!]} mula sa front. Pumasok sina ${nicks[x]} at ${nicks[y]} sa rear. Ang unang dumating, si ${nicks[x]}, ang tinawag. Ang natira ay ${nicks[y]}.`,
+  );
+});
 test('P1 right is the second name; P2 right is the enqueued outsider', () => {
   const [p1, p2] = genPuzzles({ group: mk(5), outsiders: outs, rng: mulberry32(5) });
   assert.deepEqual(p1!.opts[p1!.right], [p1!.names[1]]);

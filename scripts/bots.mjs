@@ -14,9 +14,9 @@
 // option after 1..12 s; it chats only when chatAllowed passes, attempting
 // every 250 ms.
 //
-// Aggregate counter (D21): one shared per-second bucket counts every bot
-// send and every bot receive, plus each distinct host message once
-// (key = channel + event + JSON of payload) as a host send. Exit 1 when the
+// Aggregate counter (D21/D56): count every Realtime delivery plus each distinct
+// host broadcast once (channel + event + payload). SQL action RPCs are reported
+// separately: they do not consume the Realtime message quota. Exit 1 when the
 // aggregate peak >= 100/s, bot-1 received peak >= 100/s, any CHANNEL_ERROR,
 // or no `final` arrives before the timeout. --dry prints the plan and exits 0.
 import { createClient } from '@supabase/supabase-js';
@@ -78,7 +78,7 @@ function printDry(code, n) {
   console.log('- accuse: random own-group slot or -1 at accuse_open + 1..12 s');
   console.log('- puzzle: random option 1..12 s after the answer window opens');
   console.log('- chat: attempt every 250 ms, send only when chatAllowed (6000/3000/250/1500 ms rules)');
-  console.log('- aggregate: every bot send + every bot receive + each distinct host message once');
+  console.log('- aggregate: every Realtime receive + each distinct host broadcast once; action RPCs reported separately');
   console.log('- fail when aggregate peak >= 100/s, bot-1 peak >= 100/s, or any CHANNEL_ERROR');
 }
 
@@ -131,7 +131,7 @@ async function runBot(i, ctx) {
         ctx.sendErrors.push(`${nick} ${kind}: ${res.error.message}`);
         return;
       }
-      ctx.recordSend(now());
+      ctx.recordSend(now(), `rpc:${kind}`);
     } catch (err) {
       ctx.sendErrors.push(`${nick} ${kind}: ${err instanceof Error ? err.message : String(err)}`);
     }
@@ -146,7 +146,7 @@ async function runBot(i, ctx) {
         return;
       }
       const atIdx = st.order.indexOf(st.slot);
-      if (atIdx < 2) {
+      if (atIdx < 1) {
         void act('bluff', { r: st.r });
         return;
       }
@@ -288,13 +288,13 @@ async function runBot(i, ctx) {
       g: st.g < 0 ? 0 : st.g,
     });
     if (!allowed.ok) return;
-    st.grpCh
-      .send({ type: 'broadcast', event: 'chat', payload: { slot: st.slot, text: allowed.text } })
+    st.lastSelf = t;
+    st.lastGroup = t;
+    client
+      .rpc('submit_action', { p_pid: pid, p_kind: 'chat', p_payload: { text: allowed.text } })
       .then((res) => {
-        if (res !== 'ok') return;
-        st.lastSelf = t;
-        st.lastGroup = t;
-        ctx.recordSend(t);
+        if (res.error) ctx.sendErrors.push(`${nick} chat: ${res.error.message}`);
+        else ctx.recordSend(t, 'rpc:chat');
       })
       .catch(() => undefined);
   }, CHAT_TICK_MS);
@@ -335,6 +335,8 @@ async function main() {
   const now = () => Date.now() + offset;
 
   const aggregate = bucketCounter();
+  const actionRpcs = bucketCounter();
+  const traffic = [];
   const bot1recv = bucketCounter();
   let aggFirst = 0;
   let aggLast = 0;
@@ -349,17 +351,23 @@ async function main() {
     sendErrors: [],
     finals: 0,
     lastFinal: null,
-    recordSend(at) {
+    recordSend(at, kind) {
+      if (kind.startsWith('rpc:')) {
+        actionRpcs.add(at);
+        return;
+      }
       if (aggFirst === 0) aggFirst = at;
       aggLast = at;
       aggregate.add(at);
+      traffic.push({ at, kind });
     },
     recordRecv(idx, channel, event, payload, at) {
       if (aggFirst === 0) aggFirst = at;
       aggLast = at;
       aggregate.add(at);
+      traffic.push({ at, kind: `recv:${event}` });
       if (idx === 0) bot1recv.add(at);
-      if (event !== 'chat') {
+      {
         let body = '';
         try {
           body = JSON.stringify(payload);
@@ -370,6 +378,7 @@ async function main() {
         if (!seenHost.has(k)) {
           seenHost.add(k);
           aggregate.add(at);
+          traffic.push({ at, kind: `host:${event}` });
         }
       }
     },
@@ -392,8 +401,27 @@ async function main() {
     const avg = secs > 0 ? total / secs : total;
     const aggPeak = aggregate.peak();
     const b1Peak = bot1recv.peak();
+    const ordered = traffic.toSorted((a, b) => a.at - b.at);
+    let peakStart = 0;
+    let peakCount = 0;
+    let end = 0;
+    for (let start = 0; start < ordered.length; start++) {
+      while (end < ordered.length && ordered[end].at < ordered[start].at + 1000) end++;
+      if (end - start > peakCount) {
+        peakStart = ordered[start].at;
+        peakCount = end - start;
+      }
+    }
+    const peakKinds = {};
+    for (const item of ordered) {
+      if (item.at >= peakStart && item.at < peakStart + 1000) {
+        peakKinds[item.kind] = (peakKinds[item.kind] ?? 0) + 1;
+      }
+    }
     console.log(`bots result: code=${code} n=${n} end=${why}`);
     console.log(`aggregate: total=${total} over=${secs.toFixed(1)}s avg=${avg.toFixed(1)}/s peak=${aggPeak}/s`);
+    console.log(`peak breakdown: ${JSON.stringify(peakKinds)}`);
+    console.log(`database action RPCs (outside Realtime budget): total=${actionRpcs.count()} peak=${actionRpcs.peak()}/s`);
     console.log(`bot1 received: total=${bot1recv.count()} peak=${b1Peak}/s`);
     console.log(`channel errors: ${ctx.chanErrors.length} closed: ${ctx.closedCount.total}`);
     for (const e of ctx.chanErrors.slice(0, 10)) console.log(`  error: ${e}`);

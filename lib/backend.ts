@@ -49,6 +49,8 @@ function actionPayload(action: Action): Record<string, unknown> {
   switch (action.kind) {
     case 'hello':
       return {};
+    case 'chat':
+      return { text: action.text };
     case 'cut':
       return { r: action.r, at: action.at };
     case 'bluff':

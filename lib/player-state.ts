@@ -417,6 +417,8 @@ function onChat(s: PlayerState, p: unknown, now: number): PlayerState | null {
   const text = p['text'];
   if (typeof slot !== 'number' || !Number.isInteger(slot) || slot < 0 || slot > 59) return null;   // R1-3: remote slot -1 is a sys line, never a remote chat
   if (typeof text !== 'string') return null;
+  // The host relays to every group member, including the optimistic sender.
+  if (slot === s.slot) return { ...s, lastChatGroup: now };
   return { ...s, chat: appendChat(s.chat, { slot, text }), lastChatGroup: now };
 }
 

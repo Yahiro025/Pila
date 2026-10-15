@@ -114,18 +114,6 @@ export class FakeNetwork {
     }
   }
 
-  private emitChat(senderId: string, code: string, g: number, payload: EventMap['chat']): void {
-    const at = this.clock.now();
-    const channel = `grp-${code}-${g}`;
-    this.events.push({ at, kind: 'send', channel, event: 'chat', payload });
-    const listeners = this.subs.get(channel);
-    if (listeners === undefined) return;
-    for (const listenerId of [...listeners.keys()]) {
-      if (listenerId === senderId) continue;
-      this.deliver(listenerId, channel, 'chat', payload);
-    }
-  }
-
   hostTransport(): RawHostTransport {
     const net = this;
     return {
@@ -161,10 +149,6 @@ export class FakeNetwork {
         if (closed) return;
         net.subscribe(id, `grp-${code}-${g}`, on);
         if (statusCb !== null) statusCb('ok');
-      },
-      async sendChat(code: string, g: number, payload: EventMap['chat']): Promise<void> {
-        if (closed) return;
-        net.emitChat(id, code, g, payload);
       },
       onStatus(cb: (s: 'ok' | 'down') => void): void {
         statusCb = cb;

@@ -364,8 +364,8 @@ export function usePlayer(code: string): {
     if (!result.ok) return false;
     update({ type: 'chatSent', slot, text: result.text, now: currentNow });
     try {
-      const { transport } = ensureNetwork();
-      void transport.sendChat(normalizedCode, g, { slot, text: result.text }).catch(() => {
+      const { backend } = ensureNetwork();
+      void backend.submitAction(current.pid, { kind: 'chat', text: result.text }).catch(() => {
         update({ type: 'conn', status: 'down' });
       });
     } catch {

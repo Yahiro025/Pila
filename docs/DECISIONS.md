@@ -1,5 +1,7 @@
 # Pila decisions (binding; copied from plan Section 2)
 
+Deployment follow-up: D55–D57 below amend the earlier startup, chat, and minimum-player decisions using live-test evidence and the user's four-player requirement.
+
 | ID | Conflict or gap | Decision |
 | --- | --- | --- |
 | D1 | Chat load. Spec: 1 message per 4 s per player, peak "about 75/s"; real cost per message is 1 send + (members-1) deliveries (host is send-only, D34), and 60 players, or all 12 groups at once, can send in the first second of a window. | Four client-side rules: per-player cooldown `CHAT_COOLDOWN_MS = 6000`; **group gap**: a client may not send if its group chat (own or observed) had a message in the last `CHAT_GROUP_GAP_MS = 3000`; **group stagger**: at window open each group is treated as if it last spoke at `openAt - 3000 + (g % 12) x 250 ms`, so saturated groups send 250 ms apart instead of together; chat input closes `CHAT_CLOSE_LEAD_MS = 1500` before the window deadline. Worst case: any 1 s window holds at most 4 group messages x 6 deliveries = 24 events (30 allowing latency jitter), plus one room broadcast (61) at a window edge = 85 to 91, under 100. |
@@ -82,6 +84,18 @@
 | D52 | R1: a rejected non-critical send inside `enter()` escaped before `deadline`/`sentStart` were set, so a failed `order`/`role` send made the next `tick()` rush a whole round in one call. | Non-critical sends (`role` privates, `order`, `line`) are caught and `console.warn`ed; `deadline`/`sentStart` come from the `round_start`/`puzzle_start` send times, which go through `ctx.critical` and cannot reject. |
 | D53 | R2: `HostView` exposed the post-cut line during galaw (the group card highlights the moved chip) and an Inspector-based `answered/of` denominator that differed only in the fair round — both named the Sumingit on the shared host screen before the result. | `buildView` publishes the pre-cut order and a constant `members.length` denominator until `step === 'result'`; the Inspector denominator and the post-cut line appear only at the result step. |
 | D54 | R1/R5: an `accuse` row created before `accuse_open` was accepted and scored at `t = 0` (maximum bonus), unlike the puzzle path which rejects rows outside its window. | Kept as designed by D12 (`t = max(0, created_at - accuseOpenAt)`, pinned by `tests/engine-round.test.ts`): the row still has to arrive inside the accuse step, and the client cannot send one before its window. Recorded as a known, accepted asymmetry. |
+
+## Deployment follow-up (2026-10-15)
+
+| ID | Conflict or gap | Decision |
+| --- | --- | --- |
+| D55 | The periodic host tick ran concurrently with `startGame()` while the initial role/order sends awaited real network responses. With an unset deadline, it reached `accuse` before all opening orders were sent. | `startGame()` holds a startup guard through the first round's complete opening; ticks return during that operation. A delayed-send regression reproduces the original premature transition. |
+| D56 | D1's observed-message group gap cannot arbitrate simultaneous senders: real 60-client tests peaked at 145/s after D55. The synchronous fake network concealed this race. | Chat is an additional `submit_action` kind. The host derives the sender's group from its registered slot, validates the live window, toggle, text, per-player cooldown and group gap, then relays through `SendQueue`. The host still subscribes to no channels. All application broadcasts now share D21's 90-event budget, including chat and recovery syncs. This supersedes direct client chat in D1/D34 and the mass-reconnect exception in D45. Simultaneous attempts in one group admit the first valid action; each sender retains its optimistic local message. Relays carry an action `id` for unique traffic accounting; the sender ignores its own relay echo. Existing databases apply `supabase/migrations/20261015000001_host_chat.sql`; new databases use the updated schema. |
+| D57 | The user requested support for at least four players. The previous minimum was 10, and a two-person group's Sumingit could begin at the front with no legal cut. | Supported range is 4–60. Four players form two groups of two. In a two-person group the Sumingit starts at index 1 and can cut to index 0. Larger groups keep the existing draw rule. Puzzle generation and explanations cover pairs; all three puzzles and the final ranking remain available. |
+
+The live bot counter reports Realtime broadcasts plus deliveries separately from database action RPCs. SQL action calls do not create Realtime messages: the application uses no Postgres Changes subscriptions. This matches [Supabase's message accounting](https://supabase.com/docs/guides/platform/manage-your-usage/realtime-messages). The first fixed 60-client rehearsal (`DXMA`) reached final for all 60 bots at 89 Realtime events/s, with zero channel, send, or host-loop errors.
+
+Chat cooldown timestamps are included in the host snapshot, so refresh preserves the per-player and per-group limits. Older saved rooms without this additive field start with empty chat history.
 
 ## Wave 3 orchestration note
 

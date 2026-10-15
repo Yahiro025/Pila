@@ -33,6 +33,7 @@ export function initialState(code: string, hostKey: string, speed: number): Host
     speed,
     lastResult: null,
     helloSeen: {},
+    chatSeen: { self: {}, group: {} },
   };
 }
 

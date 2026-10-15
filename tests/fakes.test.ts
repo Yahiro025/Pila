@@ -99,7 +99,7 @@ test('[RF4] out-of-order commit: row 2 first, row 1 appears later', async () => 
   assert.deepEqual(second.actions.map((a) => a.id), [1, 2]);
 });
 
-test('broadcast on grp-X-0 reaches only that channel and never the sender', async () => {
+test('host chat relay reaches only its group, including the original player', async () => {
   const clock = new FakeClock();
   const net = new FakeNetwork(clock);
   let gotA = 0;
@@ -119,11 +119,11 @@ test('broadcast on grp-X-0 reaches only that channel and never the sender', asyn
   await sender.joinGroup('X', 0, () => {
     gotSender++;
   });
-  await sender.sendChat('X', 0, { slot: 0, text: 'hi' });
+  await net.hostTransport().group(0, 'chat', { slot: 0, text: 'hi' });
   assert.equal(gotA, 1);
   assert.equal(gotB, 1);
   assert.equal(gotC, 0);
-  assert.equal(gotSender, 0);
+  assert.equal(gotSender, 1);
 });
 
 test('peakPerSecond counts 1 send + 4 deliveries as 5', async () => {
@@ -132,8 +132,7 @@ test('peakPerSecond counts 1 send + 4 deliveries as 5', async () => {
   for (let i = 0; i < 4; i++) {
     net.subscribe(`l${i}`, 'grp-Y-0', () => undefined);
   }
-  const sender = net.playerTransport('sender-peak');
-  await sender.sendChat('Y', 0, { slot: 0, text: 'hi' });
+  await net.hostTransport().group(0, 'chat', { slot: 0, text: 'hi' });
   assert.equal(net.events.length, 5);
   assert.equal(net.peakPerSecond(), 5);
 });
@@ -149,11 +148,10 @@ test('dropNext drops exactly the requested deliveries', async () => {
   net.subscribe('b', 'grp-D-0', () => {
     gotB++;
   });
-  const sender = net.playerTransport('sender-drop');
   net.dropNext('a', 'chat', 2);
-  await sender.sendChat('D', 0, { slot: 0, text: 'one' });
-  await sender.sendChat('D', 0, { slot: 0, text: 'two' });
-  await sender.sendChat('D', 0, { slot: 0, text: 'three' });
+  await net.hostTransport().group(0, 'chat', { slot: 0, text: 'one' });
+  await net.hostTransport().group(0, 'chat', { slot: 0, text: 'two' });
+  await net.hostTransport().group(0, 'chat', { slot: 0, text: 'three' });
   assert.equal(gotB, 3);
   assert.equal(gotA, 1);
 });

@@ -55,7 +55,6 @@ export interface PlayerTransport {
   joinRoom(code: string, on: PlayerEventHandler): Promise<void>;
   joinPrivate(pid: string, on: PlayerEventHandler): Promise<void>;
   joinGroup(code: string, g: number, on: PlayerEventHandler): Promise<void>;
-  sendChat(code: string, g: number, payload: EventMap['chat']): Promise<void>;
   onStatus(cb: (s: 'ok' | 'down') => void): void;
   close(): void;
 }

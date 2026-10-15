@@ -619,7 +619,7 @@ export async function runGame(o: RunGameOptions): Promise<GameLog> {
       vp.chatN += 1;
       vp.lastSelf = now;
       vp.lastGrp = now;
-      void vp.transport.sendChat(code, vp.g, { slot: vp.slot as Slot, text: r.text }).then(
+      void backend.submitAction(vp.pid, { kind: 'chat', text: r.text }).then(
         () => undefined,
         (e: unknown) => {
           submitErr = e;

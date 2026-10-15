@@ -67,7 +67,6 @@ export function explainPuzzle(
   }
   const n0 = nickOf(nicks, p.names[0] as Slot);
   const n1 = nickOf(nicks, p.names[1] as Slot);
-  const n2 = nickOf(nicks, p.names[2] as Slot);
   const xs: Slot[] = [];
   for (const o of p.ops) {
     if (o.op === 'enq') xs.push(o.x);
@@ -76,6 +75,24 @@ export function explainPuzzle(
   const yName = xs[1] !== undefined ? nickOf(nicks, xs[1]) : '';
   const fin = applyOps(p.names, p.ops);
   const list = fin.map((s) => nickOf(nicks, s)).join(', ');
+  if (p.names.length === 2) {
+    return (
+      'Tinawag sina ' +
+      n0 +
+      ' at ' +
+      n1 +
+      ' mula sa front. Pumasok sina ' +
+      xName +
+      ' at ' +
+      yName +
+      ' sa rear. Ang unang dumating, si ' +
+      xName +
+      ', ang tinawag. Ang natira ay ' +
+      list +
+      '.'
+    );
+  }
+  const n2 = nickOf(nicks, p.names[2] as Slot);
   return (
     'Tatlo ang tinawag mula sa front: ' +
     n0 +
@@ -211,6 +228,7 @@ export function genPuzzles(a: { group: Slot[]; outsiders: Slot[]; rng: Rng }): P
   cands.push([y3, x3, ...fin3.slice(0, Math.max(0, fin3.length - 2))]);
   cands.push(swapFirst(fin3));
   cands.push([...fin3].reverse());
+  if (fin3.length === 1 && x3 !== fin3[0]) cands.push([x3]);
   // Additional same-length candidates (n=3 fix): single-position replacements
   // using members missing from fin, then spare outsiders. Deterministic with no
   // extra rng, placed after the 4 originals (n>=4 output unchanged) and before
@@ -240,6 +258,7 @@ export function genPuzzles(a: { group: Slot[]; outsiders: Slot[]; rng: Rng }): P
   const distract3: Slot[][] = [];
   for (const c of cands) {
     if (distract3.length >= 3) break;
+    if (fin3.length === 1 && c.length !== 1) continue;
     if (eqArr(c, fin3)) continue;
     if (hasRepeat(c)) continue;
     if (distract3.some((d) => eqArr(d, c))) continue;

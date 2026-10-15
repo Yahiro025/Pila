@@ -26,7 +26,7 @@ interface RoomRec {
 }
 
 const CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ';
-const VALID_KINDS: ReadonlySet<string> = new Set(['hello', 'cut', 'bluff', 'accuse', 'answer']);
+const VALID_KINDS: ReadonlySet<string> = new Set(['hello', 'chat', 'cut', 'bluff', 'accuse', 'answer']);
 
 function cloneAction(action: Action): Action {
   return JSON.parse(JSON.stringify(action)) as Action;
