@@ -1,0 +1,80 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { genPuzzles, applyOps, explainPuzzle, askText, puzzleTimeline } from '../lib/puzzle';
+import { mulberry32 } from '../lib/rng';
+
+const mk = (n: number) => Array.from({ length: n }, (_, i) => i);
+const outs = [100, 101, 102, 103, 104, 105];
+
+test('applyOps deq/enq', () => { assert.deepEqual(applyOps([1, 2, 3], [{ op: 'deq' }, { op: 'enq', x: 9 }]), [2, 3, 9]); });
+test('[RF1] sizes 3..7 x 200 seeds: 4 distinct options, no repeated slot in an option, right is correct', () => {
+  for (const n of [3, 4, 5, 6, 7]) {
+    for (let seed = 0; seed < 200; seed++) {
+      const ps = genPuzzles({ group: mk(n), outsiders: outs, rng: mulberry32(seed) });
+      assert.equal(ps.length, 3);
+      assert.deepEqual(ps.map((p) => p.ask), ['front', 'rear', 'order']);
+      ps.forEach((p) => {
+        assert.equal(p.opts.length, 4, `n=${n} seed=${seed}`);
+        assert.equal(new Set(p.opts.map((o) => JSON.stringify(o))).size, 4, `dup n=${n} seed=${seed}`);
+        p.opts.forEach((o) => assert.equal(new Set(o).size, o.length, `slot repeated inside an option n=${n} seed=${seed}`));
+        assert.ok(p.right >= 0 && p.right < 4);
+        const fin = applyOps(p.names, p.ops);
+        const truth = p.ask === 'front' ? [fin[0]] : p.ask === 'rear' ? [fin[fin.length - 1]] : fin;
+        assert.deepEqual(p.opts[p.right], truth, `n=${n} seed=${seed} ask=${p.ask}`);
+        assert.deepEqual([...p.names].sort((a, b) => a - b), mk(n));
+        const xs = p.ops.filter((o) => o.op === 'enq').map((o) => (o as { x: number }).x);
+        xs.forEach((x) => assert.ok(outs.includes(x)));
+        assert.equal(new Set(xs).size, xs.length);
+      });
+    }
+  }
+});
+test('[RF1] n>=4: every P3 option has the same length as the answer (no eliminating by counting)', () => {
+  for (const n of [4, 5, 6, 7]) {
+    for (let seed = 0; seed < 100; seed++) {
+      const p3 = genPuzzles({ group: mk(n), outsiders: outs, rng: mulberry32(seed) })[2]!;
+      const len = p3.opts[p3.right]!.length;
+      p3.opts.forEach((o) => assert.equal(o.length, len, `n=${n} seed=${seed}`));
+    }
+  }
+});
+test('[RF1] n=3: every P3 option has the same length as the answer (no eliminating by counting)', () => {
+  for (let seed = 0; seed < 100; seed++) {
+    const p3 = genPuzzles({ group: mk(3), outsiders: outs, rng: mulberry32(seed) })[2]!;
+    const len = p3.opts[p3.right]!.length;
+    p3.opts.forEach((o) => assert.equal(o.length, len, `n=3 seed=${seed}`));
+  }
+});
+test('P1 right is the second name; P2 right is the enqueued outsider', () => {
+  const [p1, p2] = genPuzzles({ group: mk(5), outsiders: outs, rng: mulberry32(5) });
+  assert.deepEqual(p1!.opts[p1!.right], [p1!.names[1]]);
+  const x = (p2!.ops[1] as { op: 'enq'; x: number }).x;
+  assert.deepEqual(p2!.opts[p2!.right], [x]);
+});
+test('ops shapes', () => {
+  const [p1, p2, p3] = genPuzzles({ group: mk(5), outsiders: outs, rng: mulberry32(6) });
+  assert.deepEqual(p1!.ops.map((o) => o.op), ['deq']);
+  assert.deepEqual(p2!.ops.map((o) => o.op), ['deq', 'enq', 'deq']);
+  assert.deepEqual(p3!.ops.map((o) => o.op), ['deq', 'deq', 'enq', 'enq', 'deq']);
+});
+test('explain uses nicks and the demo wording', () => {
+  const nicks = Array.from({ length: 110 }, (_, i) => 'n' + i);
+  const p = { names: [0, 1, 2, 3, 4], ops: [{ op: 'deq' as const }], ask: 'front' as const, opts: [[1], [0], [2], [4]] };
+  assert.equal(explainPuzzle(p, nicks, 0), 'Si n0 ang front kaya siya ang unang lumabas. Ang susunod na front ay si n1.');
+});
+test('askText matches the demo questions', () => {
+  assert.equal(askText('front'), 'Sino ang susunod na tatawagin?');
+  assert.equal(askText('rear'), 'Sino ang huli sa pila ngayon?');
+  assert.equal(askText('order'), 'Ano ang pila ngayon, mula front hanggang rear?');
+});
+test('deterministic per seed', () => {
+  assert.deepEqual(genPuzzles({ group: mk(5), outsiders: outs, rng: mulberry32(9) }), genPuzzles({ group: mk(5), outsiders: outs, rng: mulberry32(9) }));
+});
+test('puzzleTimeline at speed 1 and 0.4 (D4, D13)', () => {
+  const n = 3; const full = 2500 + 1700 * n + 15000;
+  const a = puzzleTimeline({ t0: 1000, dur: full, wans: 15000 }, n);
+  assert.deepEqual(a, { watchEnd: 3500, stepMs: 1700, answerOpen: 1000 + full - 15000, answerEnd: 1000 + full });
+  const b = puzzleTimeline({ t0: 1000, dur: full * 0.4, wans: 6000 }, n);
+  assert.equal(b.watchEnd, 1000 + 1000); assert.equal(b.stepMs, 680);
+  assert.equal(b.answerOpen, 1000 + full * 0.4 - 6000);
+});

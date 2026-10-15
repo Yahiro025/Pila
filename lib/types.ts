@@ -91,6 +91,7 @@ export interface PlayerState {
   wr: number; wa: number; wm: number; wc: number; wans: number;
   orderR: number;                                // round the stored `order` belongs to (-1 = none)
   line?: { order: Slot[]; at: number; r: number };
+  pendingLine?: { order: Slot[]; at: number; r: number };   // additive (Wave 1 review): `line` for a future round, adopted when its round_start arrives (D22)
   answered: boolean;                             // own action already sent this step
   roundResult?: ResultPayload;
   puzzleResult?: PuzzleResultPayload;

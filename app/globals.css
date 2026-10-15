@@ -1,42 +1,34 @@
-:root {
-  --background: #ffffff;
-  --foreground: #171717;
+:root{
+  --bg:#f4f1f2; --surface:#ffffff; --surface-2:#ebe6e8; --ink:#241a1d; --muted:#6a5b60; --line:#d8cfd2;
+  --accent:#7b1e2b; --accent-ink:#ffffff; --gold:#e4a82a; --gold-ink:#2b1c00;
+  --good:#1d7a4b; --bad:#b3261e; --alert:#c43a2f; --alert-ink:#ffffff; --frame:#241a1d;
+  --screen:#1b1215; --screen-2:#2a1c21; --screen-line:#4a3239; --screen-ink:#f6eef0; --screen-mute:#b9a6ac; --screen-bad:#ff8a80; --screen-good:#7ddca5;
+  --f-display:'Bricolage Grotesque',system-ui,sans-serif; --f-body:'Figtree',system-ui,sans-serif; --f-mono:'DM Mono',ui-monospace,monospace;
+}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){
+  --bg:#150f11; --surface:#211719; --surface-2:#2c2023; --ink:#f3eaec; --muted:#b4a2a8; --line:#3b2c30;
+  --accent:#e0657a; --accent-ink:#1b0d11; --good:#58c98c; --bad:#ff8a80; --alert:#e2574b; --alert-ink:#1b0d11; --frame:#5a4147; color-scheme:dark}}
+:root[data-theme="dark"]{
+  --bg:#150f11; --surface:#211719; --surface-2:#2c2023; --ink:#f3eaec; --muted:#b4a2a8; --line:#3b2c30;
+  --accent:#e0657a; --accent-ink:#1b0d11; --good:#58c98c; --bad:#ff8a80; --alert:#e2574b; --alert-ink:#1b0d11; --frame:#5a4147; color-scheme:dark}
+
+/* next/font variables mapped onto the demo font stacks (fallbacks stay verbatim). */
+:root{
+  --f-display:var(--font-display),'Bricolage Grotesque',system-ui,sans-serif;
+  --f-body:var(--font-body),'Figtree',system-ui,sans-serif;
+  --f-mono:var(--font-mono),'DM Mono',ui-monospace,monospace;
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
-}
-
-html,
-body {
-  max-width: 100vw;
-  overflow-x: hidden;
-}
-
-body {
-  color: var(--foreground);
-  background: var(--background);
-  font-family: Arial, Helvetica, sans-serif;
-  -webkit-font-smoothing: antialiased;
-  -moz-osx-font-smoothing: grayscale;
-}
-
-* {
-  box-sizing: border-box;
-  padding: 0;
-  margin: 0;
-}
-
-a {
-  color: inherit;
-  text-decoration: none;
-}
-
-@media (prefers-color-scheme: dark) {
-  html {
-    color-scheme: dark;
-  }
-}
+*{box-sizing:border-box}
+body{background:var(--bg);color:var(--ink);font:400 16px/1.5 var(--f-body);padding-block:24px 56px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+h1,h2,h3{font-family:var(--f-display);margin:0;text-wrap:balance;line-height:1.1}
+.eyebrow{font:500 12px var(--f-mono);letter-spacing:.08em;text-transform:uppercase;color:var(--muted);margin:0 0 6px}
+.btn{font:700 15px var(--f-body);padding:10px 16px;border-radius:10px;border:1px solid transparent;background:var(--accent);color:var(--accent-ink);cursor:pointer}
+.btn.ghost{background:transparent;color:var(--ink);border-color:var(--line)}
+.btn:disabled{opacity:.4;cursor:not-allowed}
+.btn:focus-visible,.opt:focus-visible,.singit:focus-visible,input:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
+.hint{color:var(--muted);font-size:14px}
+@keyframes in{from{opacity:0;transform:translateX(20px) scale(.88)}to{opacity:1;transform:none}}
+@keyframes out{to{opacity:0;transform:translateX(-26px) scale(.8)}}
+@keyframes jump{0%{transform:scale(1)}40%{transform:translateY(-8px) scale(1.12)}100%{transform:none}}
+@media (prefers-reduced-motion:reduce){*{animation-duration:.01ms!important}}

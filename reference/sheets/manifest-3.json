@@ -1,0 +1,186 @@
+[
+  {
+    "name": "role-sumingit",
+    "folder": "badges",
+    "x": 7,
+    "y": 2,
+    "w": 548,
+    "h": 478
+  },
+  {
+    "name": "role-imbestigador",
+    "folder": "badges",
+    "x": 555,
+    "y": 8,
+    "w": 555,
+    "h": 472
+  },
+  {
+    "name": "role-walang-sumingit",
+    "folder": "badges",
+    "x": 0,
+    "y": 481,
+    "w": 382,
+    "h": 405
+  },
+  {
+    "name": "role-top-imbestigador",
+    "folder": "badges",
+    "x": 382,
+    "y": 480,
+    "w": 373,
+    "h": 406
+  },
+  {
+    "name": "role-maling-hinala",
+    "folder": "badges",
+    "x": 755,
+    "y": 484,
+    "w": 367,
+    "h": 402
+  },
+  {
+    "name": "icon-magnifier",
+    "folder": "icons",
+    "x": 8,
+    "y": 886,
+    "w": 156,
+    "h": 180
+  },
+  {
+    "name": "icon-group-arrow",
+    "folder": "icons",
+    "x": 164,
+    "y": 914,
+    "w": 160,
+    "h": 145
+  },
+  {
+    "name": "icon-front",
+    "folder": "icons",
+    "x": 324,
+    "y": 886,
+    "w": 144,
+    "h": 180
+  },
+  {
+    "name": "icon-rear",
+    "folder": "icons",
+    "x": 468,
+    "y": 891,
+    "w": 136,
+    "h": 175
+  },
+  {
+    "name": "icon-ticket-group",
+    "folder": "icons",
+    "x": 604,
+    "y": 895,
+    "w": 184,
+    "h": 171
+  },
+  {
+    "name": "icon-stopwatch",
+    "folder": "icons",
+    "x": 788,
+    "y": 886,
+    "w": 164,
+    "h": 180
+  },
+  {
+    "name": "icon-chat",
+    "folder": "icons",
+    "x": 952,
+    "y": 886,
+    "w": 162,
+    "h": 180
+  },
+  {
+    "name": "icon-warning",
+    "folder": "icons",
+    "x": 8,
+    "y": 1066,
+    "w": 152,
+    "h": 145
+  },
+  {
+    "name": "icon-star",
+    "folder": "icons",
+    "x": 160,
+    "y": 1068,
+    "w": 144,
+    "h": 156
+  },
+  {
+    "name": "icon-trophy",
+    "folder": "icons",
+    "x": 304,
+    "y": 1066,
+    "w": 164,
+    "h": 158
+  },
+  {
+    "name": "icon-podium",
+    "folder": "icons",
+    "x": 468,
+    "y": 1066,
+    "w": 190,
+    "h": 158
+  },
+  {
+    "name": "icon-fingerprint",
+    "folder": "icons",
+    "x": 667,
+    "y": 1066,
+    "w": 139,
+    "h": 158
+  },
+  {
+    "name": "icon-notebook",
+    "folder": "icons",
+    "x": 806,
+    "y": 1066,
+    "w": 158,
+    "h": 158
+  },
+  {
+    "name": "icon-eye",
+    "folder": "icons",
+    "x": 964,
+    "y": 1076,
+    "w": 148,
+    "h": 148
+  },
+  {
+    "name": "icon-spy",
+    "folder": "icons",
+    "x": 176,
+    "y": 1224,
+    "w": 210,
+    "h": 154
+  },
+  {
+    "name": "icon-check",
+    "folder": "icons",
+    "x": 401,
+    "y": 1226,
+    "w": 165,
+    "h": 164
+  },
+  {
+    "name": "icon-cross",
+    "folder": "icons",
+    "x": 566,
+    "y": 1228,
+    "w": 160,
+    "h": 161
+  },
+  {
+    "name": "icon-info",
+    "folder": "icons",
+    "x": 734,
+    "y": 1224,
+    "w": 202,
+    "h": 165
+  }
+]

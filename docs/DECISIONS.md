@@ -47,6 +47,11 @@
 | D42 | Demo system chat lines. | Ported as local `sys` entries (slot `-1`): `Round n · Grupo X`, `Bukas ang chat. 15 segundo.`, `Puzzle n / 3`, `Binuksan ng host ang chat.`, `Pinatay ng host ang chat.`. |
 | D43 | Send failures. | `SendQueue` caches the first payload evaluation, retries `SEND_RETRIES` times, then **rejects** that call and continues. The engine retries critical room sends 3 more times, 500 ms apart, then proceeds using `clock.now()` as the send time and `console.warn`s. |
 
+## Wave 1 review notes (additive, not spec changes)
+
+- `PlayerState.pendingLine` (optional, lib/types.ts): buffers a `line` event for a future round until its `round_start` arrives (D22 order-independence). Additive optional field; no existing behavior changes.
+- D34 implementation alignment: the host transport is fully send-only over the REST path — room, group and priv all use `httpSend` (with `send`-on-unsubscribed-channel fallback). No host channel is ever subscribed, per D34 (which outranks the older Task 1.5 text). `PRIVATE_VIA` stays `'rest'`.
+
 ## Wave 0 orchestrator notes (additive, not spec changes)
 
 - Scaffold fallback: `npx create-next-app@15` rejects names starting with `.`, so the plan's `.tmp-scaffold/` fallback was created as `tmp-scaffold/` instead. Its contents were copied to the repo root (no protected files overwritten) and `tmp-scaffold/` is listed in `.gitignore` and `tsconfig.json` exclude alongside `.tmp-scaffold/`. It will be deleted at the end of Wave 0.

@@ -1,0 +1,114 @@
+[
+  {
+    "name": "char-1",
+    "folder": "characters",
+    "x": 40,
+    "y": 47,
+    "w": 276,
+    "h": 544
+  },
+  {
+    "name": "char-2",
+    "folder": "characters",
+    "x": 301,
+    "y": 13,
+    "w": 307,
+    "h": 578
+  },
+  {
+    "name": "char-3",
+    "folder": "characters",
+    "x": 583,
+    "y": 41,
+    "w": 260,
+    "h": 552
+  },
+  {
+    "name": "char-4",
+    "folder": "characters",
+    "x": 874,
+    "y": 18,
+    "w": 216,
+    "h": 581
+  },
+  {
+    "name": "char-5",
+    "folder": "characters",
+    "x": 17,
+    "y": 646,
+    "w": 287,
+    "h": 485
+  },
+  {
+    "name": "char-6",
+    "folder": "characters",
+    "x": 300,
+    "y": 613,
+    "w": 265,
+    "h": 541
+  },
+  {
+    "name": "char-7",
+    "folder": "characters",
+    "x": 589,
+    "y": 602,
+    "w": 264,
+    "h": 568
+  },
+  {
+    "name": "char-8",
+    "folder": "characters",
+    "x": 837,
+    "y": 608,
+    "w": 269,
+    "h": 565
+  },
+  {
+    "name": "avatar-1",
+    "folder": "characters",
+    "x": 17,
+    "y": 1176,
+    "w": 187,
+    "h": 188
+  },
+  {
+    "name": "avatar-2",
+    "folder": "characters",
+    "x": 202,
+    "y": 1176,
+    "w": 181,
+    "h": 188
+  },
+  {
+    "name": "avatar-3",
+    "folder": "characters",
+    "x": 383,
+    "y": 1176,
+    "w": 181,
+    "h": 188
+  },
+  {
+    "name": "avatar-4",
+    "folder": "characters",
+    "x": 564,
+    "y": 1174,
+    "w": 183,
+    "h": 190
+  },
+  {
+    "name": "avatar-5",
+    "folder": "characters",
+    "x": 745,
+    "y": 1176,
+    "w": 181,
+    "h": 188
+  },
+  {
+    "name": "avatar-6",
+    "folder": "characters",
+    "x": 925,
+    "y": 1172,
+    "w": 184,
+    "h": 192
+  }
+]
