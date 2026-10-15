@@ -1,36 +1,451 @@
-import type { Driver, Engine, EngineDeps, HostView } from '../contracts';
-import type { EvSync } from '../protocol';
-import type { HostState, Slot } from '../types';
+import type {
+  Backend,
+  Clock,
+  Driver,
+  Engine,
+  EngineCtx,
+  EngineDeps,
+  HostSender,
+  PullResult,
+} from '../contracts';
+import type { ActionRow, HostState, Slot } from '../types';
+import { MIN_PLAYERS, PACE, T } from '../protocol';
+import { assignGroups, pickFairRound } from '../groups';
+import type { Rng } from '../rng';
 import { roundDriver } from './round';
 import { puzzleDriver } from './puzzle';
 import { finalDriver } from './final';
+import { initialState, serializeState, restoreState } from './state';
+import { buildSync, buildView } from './sync';
 
-export interface Drivers { round: Driver; puzzle: Driver; final: Driver }
+export { initialState, serializeState, restoreState, buildSync, buildView };
+export type { EngineCtx };
+
+export interface Drivers {
+  round: Driver;
+  puzzle: Driver;
+  final: Driver;
+}
 
 export function defaultDrivers(): Drivers {
   return { round: roundDriver, puzzle: puzzleDriver, final: finalDriver };
 }
 
-export function createEngine(_deps: EngineDeps, _restored?: HostState, _drivers?: Drivers): Engine {
-  throw new Error('not implemented: Task 2.1');
+function cloneState(st: HostState): HostState {
+  return JSON.parse(JSON.stringify(st)) as HostState;
 }
 
-export function initialState(_code: string, _hostKey: string, _speed: number): HostState {
-  throw new Error('not implemented: Task 2.1');
-}
+export function createEngine(deps: EngineDeps, restored?: HostState, drivers?: Drivers): Engine {
+  const d: Drivers = drivers ?? defaultDrivers();
+  let st: HostState;
+  if (restored !== undefined) {
+    st = cloneState(restored);
+    st.code = deps.code;
+    st.hostKey = deps.hostKey;
+    st.speed = deps.speed;
+  } else {
+    st = initialState(deps.code, deps.hostKey, deps.speed);
+  }
 
-export function serializeState(_st: HostState): string {
-  throw new Error('not implemented: Task 2.1');
-}
+  const clock: Clock = deps.clock;
+  const send: HostSender = deps.send;
+  const rng: Rng = deps.rng;
+  const backend: Backend = deps.backend;
 
-export function restoreState(_json: string): HostState {
-  throw new Error('not implemented: Task 2.1');
-}
+  const subs = new Set<() => void>();
+  let saveSeq = 0;
+  let saveChain: Promise<void> = Promise.resolve();
+  let needsRestore = restored !== undefined;
+  let pendingPhaseEnter: { phase: 'puzzle' | 'final'; step: string } | null = null;
+  let pausedAt: number | null = restored?.paused === true ? clock.now() : null;
 
-export function buildSync(_st: HostState, _slot: Slot): EvSync {
-  throw new Error('not implemented: Task 2.1');
-}
+  function notify(): void {
+    for (const fn of [...subs]) {
+      try {
+        fn();
+      } catch {
+        // ignore subscriber errors
+      }
+    }
+  }
 
-export function buildView(_st: HostState): HostView {
-  throw new Error('not implemented: Task 2.1');
+  function enqueueSave(seq: number, snap: HostState): void {
+    saveChain = saveChain.then(async () => {
+      if (seq < saveSeq) return;
+      try {
+        await backend.hostSave(deps.code, deps.hostKey, snap);
+      } catch (e) {
+        console.warn(e);
+      }
+    });
+  }
+
+  function changed(): void {
+    notify();
+    saveSeq += 1;
+    const seq = saveSeq;
+    const snap = cloneState(st);
+    enqueueSave(seq, snap);
+  }
+
+  async function persist(): Promise<void> {
+    saveSeq += 1;
+    const seq = saveSeq;
+    const snap = cloneState(st);
+    enqueueSave(seq, snap);
+    await saveChain;
+  }
+
+  function slotOf(pid: string): Slot | undefined {
+    for (const p of st.players) {
+      if (p.pid === pid) return p.slot;
+    }
+    return undefined;
+  }
+
+  function pidOf(slot: Slot): string | undefined {
+    for (const p of st.players) {
+      if (p.slot === slot) return p.pid;
+    }
+    return undefined;
+  }
+
+  async function critical<T>(fn: () => Promise<T>, fallback: () => T): Promise<T> {
+    let attempts = 0;
+    for (;;) {
+      try {
+        return await fn();
+      } catch (e) {
+        attempts += 1;
+        if (attempts > 3) {
+          console.warn(e);
+          return fallback();
+        }
+        await clock.sleep(500);
+      }
+    }
+  }
+
+  const ctx: EngineCtx = {
+    st,
+    clock,
+    send,
+    rng,
+    speed: deps.speed,
+    changed,
+    persist,
+    slotOf,
+    pidOf,
+    critical,
+  };
+
+  function keepCtxFresh(): void {
+    ctx.st = st;
+  }
+
+  function activeDriver(): Driver | null {
+    if (st.phase === 'round') return d.round;
+    if (st.phase === 'puzzle') return d.puzzle;
+    if (st.phase === 'final') return d.final;
+    return null;
+  }
+
+  function updateAudience(): void {
+    if (st.groups.length === 0) return;
+    send.setAudience({
+      players: st.players.length,
+      groupSizes: st.groups.map((g) => g.members.length),
+    });
+  }
+
+  function markPaused(): void {
+    st.paused = true;
+    pausedAt = clock.now();
+    changed();
+  }
+
+  function onActions(rows: ActionRow[], players: PullResult['players']): void {
+    keepCtxFresh();
+    let added = false;
+    for (const p of players) {
+      let found = false;
+      for (const q of st.players) {
+        if (q.pid === p.pid) {
+          found = true;
+          break;
+        }
+      }
+      if (!found) {
+        st.players.push({ pid: p.pid, slot: p.slot, nick: p.nick });
+        added = true;
+      }
+    }
+    if (added) updateAudience();
+    const sorted = rows.slice().sort((a, b) => a.id - b.id);
+    for (const row of sorted) {
+      if (st.recentIds.includes(row.id)) continue;
+      st.recentIds.push(row.id);
+      if (st.recentIds.length > 300) {
+        st.recentIds.splice(0, st.recentIds.length - 300);
+      }
+      if (row.id > st.lastActionId) st.lastActionId = row.id;
+      const slot = slotOf(row.pid);
+      if (slot === undefined) continue;
+      if (row.kind === 'hello') {
+        if (st.phase === 'lobby') continue;
+        const now = clock.now();
+        const last = st.helloSeen[row.pid] ?? -1000000;
+        if (now - last < 1000) continue;
+        st.helloSeen[row.pid] = now;
+        const pid = row.pid;
+        void send.priv(pid, 'sync', () => buildSync(st, slot, clock.now())).catch((e: unknown) => {
+          console.warn(e);
+        });
+        continue;
+      }
+      const drv = activeDriver();
+      if (drv === null) continue;
+      keepCtxFresh();
+      drv.onAction(ctx, row);
+    }
+    keepCtxFresh();
+    if (added || rows.length > 0) changed();
+  }
+
+  function pullAfter(): number {
+    return Math.max(0, st.lastActionId - PACE.PULL_OVERLAP);
+  }
+
+  async function startGame(): Promise<void> {
+    keepCtxFresh();
+    if (st.players.length < MIN_PLAYERS) throw new Error('not enough players');
+    await backend.closeLobby(deps.code, deps.hostKey);
+    const slots = st.players.map((p) => p.slot);
+    const { grp, members } = assignGroups(slots);
+    void grp;
+    const fair = pickFairRound(rng);
+    st.fairRound = fair;
+    st.used = [];
+    st.groups = members.map((m, g) => ({
+      g,
+      members: m.slice(),
+      sumingit: -1,
+      order: [],
+      after: [],
+      cutAt: null,
+      cutTime: null,
+      accuse: {},
+    }));
+    const n = st.players.length;
+    st.score = new Array<number>(n).fill(0);
+    st.prevRank = [];
+    st.puzzles = [];
+    st.drawnRound = -1;
+    st.drawnPuzzles = false;
+    st.sentStart = false;
+    st.pzAnswers = {};
+    st.pzAt = {};
+    updateAudience();
+    const maxSlot = slots.reduce((a, b) => (a > b ? a : b), 0);
+    const nicks: string[] = new Array<string>(maxSlot + 1).fill('');
+    const grpArr: number[] = new Array<number>(maxSlot + 1).fill(0);
+    for (const p of st.players) {
+      nicks[p.slot] = p.nick;
+    }
+    for (const g of st.groups) {
+      for (const s of g.members) {
+        grpArr[s] = g.g;
+      }
+    }
+    for (const p of st.players) {
+      const gg = grpArr[p.slot] as number;
+      await send.priv(p.pid, 'you', { slot: p.slot, g: gg });
+    }
+    await critical(() => send.room('start', { nicks, grp: grpArr }), () => clock.now());
+    await clock.sleep(clock.scale(T.START_WAIT_MS));
+    st.phase = 'round';
+    st.r = 0;
+    st.step = 'role';
+    st.sentStart = false;
+    keepCtxFresh();
+    await d.round.enter(ctx, 'role');
+    keepCtxFresh();
+  }
+
+  async function tick(): Promise<void> {
+    keepCtxFresh();
+    if (st.paused) return;
+    if (needsRestore) {
+      needsRestore = false;
+      if (st.phase !== 'lobby') {
+        const drv0 = activeDriver();
+        if (drv0 !== null) {
+          if (st.step === 'result' && st.sentStart === true) {
+            // scored result already sent: nothing to resend
+          } else {
+            await drv0.enter(ctx, st.step, { restore: true });
+          }
+          keepCtxFresh();
+          if (st.pauseRequested) {
+            markPaused();
+            return;
+          }
+        }
+      }
+    }
+    if (pendingPhaseEnter !== null && !st.paused) {
+      const p = pendingPhaseEnter;
+      pendingPhaseEnter = null;
+      if (p.phase === 'puzzle') {
+        st.phase = 'puzzle';
+        st.r = 0;
+        st.step = p.step;
+        st.sentStart = false;
+        keepCtxFresh();
+        await d.puzzle.enter(ctx, p.step);
+      } else {
+        st.phase = 'final';
+        st.step = p.step;
+        st.sentStart = false;
+        keepCtxFresh();
+        await d.final.enter(ctx, p.step);
+      }
+      keepCtxFresh();
+    }
+    let n = 0;
+    for (;;) {
+      if (st.paused) return;
+      const drv = activeDriver();
+      if (drv === null) return;
+      const needsFinalPull =
+        (st.phase === 'round' && st.step === 'accuse') ||
+        (st.phase === 'puzzle' && st.step === 'answer');
+      if (needsFinalPull && st.deadline > 0 && clock.now() >= st.deadline) {
+        try {
+          const pull = await backend.hostPull(deps.code, deps.hostKey, pullAfter());
+          onActions(pull.actions, pull.players);
+        } catch (e) {
+          console.warn(e);
+          return;
+        }
+      }
+      keepCtxFresh();
+      const res = await drv.tick(ctx);
+      keepCtxFresh();
+      if (res === 'advanced') {
+        n += 1;
+        if (st.pauseRequested) {
+          markPaused();
+          return;
+        }
+        if (n >= 50) return;
+        continue;
+      }
+      if (res === 'done') {
+        if (st.phase === 'round') {
+          if (st.pauseRequested) {
+            pendingPhaseEnter = { phase: 'puzzle', step: 'watch' };
+            st.phase = 'puzzle';
+            st.r = 0;
+            st.step = 'watch';
+            st.sentStart = false;
+            markPaused();
+            return;
+          }
+          st.phase = 'puzzle';
+          st.r = 0;
+          st.step = 'watch';
+          st.sentStart = false;
+          keepCtxFresh();
+          await d.puzzle.enter(ctx, 'watch');
+          keepCtxFresh();
+          n += 1;
+          if (n >= 50) return;
+          continue;
+        }
+        if (st.phase === 'puzzle') {
+          if (st.pauseRequested) {
+            pendingPhaseEnter = { phase: 'final', step: 'result' };
+            st.phase = 'final';
+            st.step = 'result';
+            st.sentStart = false;
+            markPaused();
+            return;
+          }
+          st.phase = 'final';
+          st.step = 'result';
+          st.sentStart = false;
+          keepCtxFresh();
+          await d.final.enter(ctx, 'result');
+          keepCtxFresh();
+          return;
+        }
+        return;
+      }
+      return;
+    }
+  }
+
+  function pause(): void {
+    st.pauseRequested = true;
+    changed();
+  }
+
+  function resume(): void {
+    if (st.paused && pausedAt !== null) {
+      const elapsed = Math.max(0, clock.now() - pausedAt);
+      if (elapsed > 0) {
+        st.deadline += elapsed;
+        if (st.stepStart > 0) st.stepStart += elapsed;
+        if (st.galawStart > 0) st.galawStart += elapsed;
+        if (st.accuseOpenAt > 0) st.accuseOpenAt += elapsed;
+        if (st.answerOpenAt > 0) st.answerOpenAt += elapsed;
+      }
+    }
+    pausedAt = null;
+    st.pauseRequested = false;
+    st.paused = false;
+    changed();
+  }
+
+  function skip(): void {
+    keepCtxFresh();
+    const drv = activeDriver();
+    if (drv !== null) drv.skip(ctx);
+  }
+
+  function setChat(on: boolean): void {
+    st.chatOn = on;
+    changed();
+    void critical(() => send.room('chat_toggle', { on }), () => clock.now());
+  }
+
+  function getView(): ReturnType<Engine['getView']> {
+    return buildView(st, clock.now());
+  }
+
+  function getState(): HostState {
+    return st;
+  }
+
+  function subscribe(fn: () => void): () => void {
+    subs.add(fn);
+    return () => {
+      subs.delete(fn);
+    };
+  }
+
+  return {
+    onActions,
+    pullAfter,
+    tick,
+    startGame,
+    pause,
+    resume,
+    skip,
+    setChat,
+    getView,
+    getState,
+    subscribe,
+  };
 }

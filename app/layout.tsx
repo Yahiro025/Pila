@@ -36,10 +36,8 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="tl">
-      <body className={`${display.variable} ${bodyFont.variable} ${mono.variable}`}>
-        {children}
-      </body>
+    <html lang="tl" className={`${display.variable} ${bodyFont.variable} ${mono.variable}`}>
+      <body>{children}</body>
     </html>
   );
 }

@@ -128,6 +128,20 @@ export const NEW_STRINGS: Readonly<Record<string, string>> = {
   rootHint: 'Pumili kung player o host ka para magsimula.',
   hostRemindBreakout: 'Paalala ng host: buksan ang breakout room ng bawat grupo para sa boses.',
   hostRemindChat: 'Paalala ng host: ang chat ay bubukas lang sa usapan at sa puzzle.',
+  hostKeepAwake: 'Panatilihing bukas at nasa harap ang tab ng host. I-disable ang sleep ng computer.',
+  hostPreparing: 'Inihahanda ang host room…',
+  hostLobbyTitle: 'Host · Lobby',
+  hostJoinLinkLabel: 'Join link',
+  hostPlayersLabel: 'Mga player',
+  hostWaitingPlayers: 'Hintayin ang mga player na sumali.',
+  hostMinimumPlayers: 'Kailangan ng hindi bababa sa {count} players.',
+  hostPauseLabel: 'Pause',
+  hostResumeLabel: 'Ipagpatuloy',
+  hostPausePendingLabel: 'Paghinto sa susunod na hakbang…',
+  hostSkipLabel: 'Laktawan ang hakbang',
+  hostResetLabel: 'I-reset ang room',
+  hostResetConfirm: 'I-reset ang room at magsimula ng bagong game?',
+  hostNetworkError: 'Hindi makakonekta sa room.',
 };
 
 export const STEP_TAG: {

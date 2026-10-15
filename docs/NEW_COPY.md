@@ -1,24 +1,36 @@
-# NEW_COPY — strings not in the demo (Task 1.8)
+# New copy
 
-Every value below lives in `NEW_STRINGS` in `lib/copy.ts`.
-Demo copy lives in `DEMO_STRINGS` and occurs verbatim in `reference/pila-demo.html`.
-No value below occurs in the demo (checked by `tests/copy-parity.test.ts`).
+Every string below is exported by NEW_STRINGS in lib/copy.ts and absent from reference/pila-demo.html. Copy-parity tests verify that distinction.
 
-| key | text | where used |
+| Key | Text | Where used |
 | --- | --- | --- |
-| joinClosedTitle | Sarado na ang lobby | joinErrorCard('closed').title — lobby closed after host closes it (D24) |
-| joinClosedBody | Nagsimula na ang laro. Hintayin ang susunod na game. | joinErrorCard('closed').body — lobby closed explainer |
-| joinDupNickTitle | May kapareho nang nickname | joinErrorCard('dup_nick').title — duplicate nickname (D24) |
-| joinDupNickBody | Pumili ng ibang nickname na walang kapareho. | joinErrorCard('dup_nick').body |
-| joinNoRoomTitle | Walang ganitong room code | joinErrorCard('no_room').title — bad room code |
-| joinNoRoomBody | Tingnan ang room code sa screen ng host at subukang muli. | joinErrorCard('no_room').body |
-| joinBadNickTitle | Bawal ang nickname na ito | joinErrorCard('bad_nick').title — empty/illegal nickname (D24) |
-| joinBadNickBody | Gumamit ng 1 hanggang 12 na letra o numero. | joinErrorCard('bad_nick').body |
-| joinNetworkTitle | Hindi makakonekta sa room | joinErrorCard('network').title — RPC/network failure |
-| joinNetworkBody | Tingnan ang internet mo at subukang muli. | joinErrorCard('network').body |
-| syncButton | I-sync ang screen ko | player manual resync button (late sub / missed broadcast, D22) |
-| rootJoinTitle | Sumali bilang player | root page — join as player |
-| rootHostTitle | Buksan ang host screen | root page — open host |
-| rootHint | Pumili kung player o host ka para magsimula. | root page hint |
-| hostRemindBreakout | Paalala ng host: buksan ang breakout room ng bawat grupo para sa boses. | host reminders (D24) |
-| hostRemindChat | Paalala ng host: ang chat ay bubukas lang sa usapan at sa puzzle. | host reminders (D24) |
+| joinClosedTitle | Sarado na ang lobby | Join error card |
+| joinClosedBody | Nagsimula na ang laro. Hintayin ang susunod na game. | Join error card |
+| joinDupNickTitle | May kapareho nang nickname | Join error card |
+| joinDupNickBody | Pumili ng ibang nickname na walang kapareho. | Join error card |
+| joinNoRoomTitle | Walang ganitong room code | Join error card |
+| joinNoRoomBody | Tingnan ang room code sa screen ng host at subukang muli. | Join error card |
+| joinBadNickTitle | Bawal ang nickname na ito | Join error card |
+| joinBadNickBody | Gumamit ng 1 hanggang 12 na letra o numero. | Join error card |
+| joinNetworkTitle | Hindi makakonekta sa room | Join error card |
+| joinNetworkBody | Tingnan ang internet mo at subukang muli. | Join error card |
+| syncButton | I-sync ang screen ko | Player sync control |
+| rootJoinTitle | Sumali bilang player | Room entry page |
+| rootHostTitle | Buksan ang host screen | Room entry page |
+| rootHint | Pumili kung player o host ka para magsimula. | Room entry page |
+| hostRemindBreakout | Paalala ng host: buksan ang breakout room ng bawat grupo para sa boses. | Host reminder |
+| hostRemindChat | Paalala ng host: ang chat ay bubukas lang sa usapan at sa puzzle. | Host reminder |
+| hostKeepAwake | Panatilihing bukas at nasa harap ang tab ng host. I-disable ang sleep ng computer. | Host reminder |
+| hostPreparing | Inihahanda ang host room… | Host screen or controls |
+| hostLobbyTitle | Host · Lobby | Host screen or controls |
+| hostJoinLinkLabel | Join link | Host screen or controls |
+| hostPlayersLabel | Mga player | Host screen or controls |
+| hostWaitingPlayers | Hintayin ang mga player na sumali. | Host screen or controls |
+| hostMinimumPlayers | Kailangan ng hindi bababa sa {count} players. | Lobby minimum notice ({count} = MIN_PLAYERS) |
+| hostPauseLabel | Pause | Host screen or controls |
+| hostResumeLabel | Ipagpatuloy | Host screen or controls |
+| hostPausePendingLabel | Paghinto sa susunod na hakbang… | Host screen or controls |
+| hostSkipLabel | Laktawan ang hakbang | Host screen or controls |
+| hostResetLabel | I-reset ang room | Host screen or controls |
+| hostResetConfirm | I-reset ang room at magsimula ng bagong game? | Host reset confirmation |
+| hostNetworkError | Hindi makakonekta sa room. | Host screen or controls |

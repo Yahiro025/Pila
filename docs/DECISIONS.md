@@ -57,3 +57,13 @@
 - Scaffold fallback: `npx create-next-app@15` rejects names starting with `.`, so the plan's `.tmp-scaffold/` fallback was created as `tmp-scaffold/` instead. Its contents were copied to the repo root (no protected files overwritten) and `tmp-scaffold/` is listed in `.gitignore` and `tsconfig.json` exclude alongside `.tmp-scaffold/`. It will be deleted at the end of Wave 0.
 - Reviewer agent: the plan's `tools: { write: false, edit: false }` frontmatter uses the deprecated `tools` key, so per the plan's own verify-against-docs rule the reviewer uses `permission: { edit: deny, bash: deny }` instead (read-only).
 - `scripts/check-rules.mjs`: the placeholder host `https://placeholder.supabase.co` required by Step 0.6 is exempt from the hardcoded-URL rule; trigger literals are built by concatenation so the checker does not flag itself; trailing `//` comments are stripped before code-pattern checks.
+
+## Resume integration notes
+
+- User replaces Muse/opencode orchestration with Codex and GPT-6 Luna high workers. Worker concurrency is queued to fit the available three worker slots.
+- Additive HostView fields: optional serverNow (injected server clock), optional public example puzzle with timing fields, and optional result-only group correct count. These allow deadline bars, the required example puzzle animation, and accurate result banners without exposing private host state.
+- Windows test runner normalizes path separators before substring filtering, so the plan's tests/sim command discovers the intended tests.
+- Work resumes in the requested checkout on build/complete-pila, preserving existing uncommitted Wave 2a work.
+
+- Deadline scoring drain: before an accuse or puzzle-answer deadline is scored, the engine performs one final host_pull with the overlap cursor. A failed final pull defers scoring until a later tick. This preserves inclusive database timestamps at the window boundary when the periodic 700 ms pull has not yet seen the action, without amending a published result.
+- Waiting follows Task 2.5's frozen nick/slot props: group assignment and roster counts are not broadcast in the lobby. The waiting note is shown with the nickname in the shell; the host displays the live count. This follows the plan's protocol over the broader spec waiting-card description.

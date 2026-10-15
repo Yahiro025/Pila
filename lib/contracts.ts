@@ -67,12 +67,15 @@ export interface EngineDeps {
 
 export interface HostView {
   code: string; link: string;
+  serverNow?: number;             // injected clock, for host deadline bars
+  puzzle?: EventMap['puzzle'] & { t0: number; dur: number; wans: number }; // public example only, never the answer
   phase: HostState['phase']; step: string; r: number;
   paused: boolean; pauseRequested: boolean; chatOn: boolean;
   timer: { t0: number; dur: number } | null;
   players: Array<{ slot: Slot; nick: string; g: number | null }>;
   groups: Array<{
     g: number; name: string; order: Slot[]; answered: number; of: number;
+    correct?: number;              // available only on a result screen
     sumingit?: Slot | -1;            // ONLY present when step === 'result'
     cut?: boolean;                   // ONLY present when step === 'result'
   }>;

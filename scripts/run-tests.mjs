@@ -38,7 +38,7 @@ function main() {
         // fall through to substring match
       }
       for (const f of files) {
-        if (f.includes(a)) resolved.push(f);
+        if (f.replaceAll('\\', '/').includes(a.replaceAll('\\', '/'))) resolved.push(f);
       }
     }
     files = [...new Set(resolved)].sort();
