@@ -1,0 +1,791 @@
+<title>Pila Ice-breaker</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@600;800&family=Figtree:wght@400;600;700&family=DM+Mono:wght@400;500&display=swap">
+<style>
+/* Layout: phase stepper on top, projector (left) next to one player device (right), explainer and concept strip below. */
+:root{
+  --bg:#f4f1f2; --surface:#ffffff; --surface-2:#ebe6e8; --ink:#241a1d; --muted:#6a5b60; --line:#d8cfd2;
+  --accent:#7b1e2b; --accent-ink:#ffffff; --gold:#e4a82a; --gold-ink:#2b1c00;
+  --good:#1d7a4b; --bad:#b3261e; --alert:#c43a2f; --alert-ink:#ffffff; --frame:#241a1d;
+  --screen:#1b1215; --screen-2:#2a1c21; --screen-line:#4a3239; --screen-ink:#f6eef0; --screen-mute:#b9a6ac; --screen-bad:#ff8a80; --screen-good:#7ddca5;
+  --f-display:'Bricolage Grotesque',system-ui,sans-serif; --f-body:'Figtree',system-ui,sans-serif; --f-mono:'DM Mono',ui-monospace,monospace;
+}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){
+  --bg:#150f11; --surface:#211719; --surface-2:#2c2023; --ink:#f3eaec; --muted:#b4a2a8; --line:#3b2c30;
+  --accent:#e0657a; --accent-ink:#1b0d11; --good:#58c98c; --bad:#ff8a80; --alert:#e2574b; --alert-ink:#1b0d11; --frame:#5a4147; color-scheme:dark}}
+:root[data-theme="dark"]{
+  --bg:#150f11; --surface:#211719; --surface-2:#2c2023; --ink:#f3eaec; --muted:#b4a2a8; --line:#3b2c30;
+  --accent:#e0657a; --accent-ink:#1b0d11; --good:#58c98c; --bad:#ff8a80; --alert:#e2574b; --alert-ink:#1b0d11; --frame:#5a4147; color-scheme:dark}
+
+*{box-sizing:border-box}
+body{background:var(--bg);color:var(--ink);font:400 16px/1.5 var(--f-body);padding-block:24px 56px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+.wrap{max-width:1180px;margin:0 auto;display:flex;flex-direction:column;gap:20px}
+h1,h2,h3{font-family:var(--f-display);margin:0;text-wrap:balance;line-height:1.1}
+.eyebrow{font:500 12px var(--f-mono);letter-spacing:.08em;text-transform:uppercase;color:var(--muted);margin:0 0 6px}
+.top{display:flex;justify-content:space-between;align-items:flex-end;gap:16px;flex-wrap:wrap}
+.top h1{font-size:clamp(44px,8vw,76px);font-weight:800;letter-spacing:-.02em}
+.lede{margin:8px 0 0;max-width:56ch;color:var(--muted)}
+.btn{font:700 15px var(--f-body);padding:10px 16px;border-radius:10px;border:1px solid transparent;background:var(--accent);color:var(--accent-ink);cursor:pointer}
+.btn.ghost{background:transparent;color:var(--ink);border-color:var(--line)}
+.btn:disabled{opacity:.4;cursor:not-allowed}
+.btn:focus-visible,.opt:focus-visible,.singit:focus-visible,.phase:focus-visible,.seg button:focus-visible,input:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
+
+.phases{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
+.phase{display:flex;flex-direction:column;gap:2px;text-align:left;padding:10px 14px;border-radius:12px;border:1px solid var(--line);background:var(--surface);color:var(--ink);cursor:pointer;font:600 15px var(--f-body)}
+.phase small{font:400 12px var(--f-mono);color:var(--muted)}
+.phase[aria-current="true"]{background:var(--accent);color:var(--accent-ink);border-color:var(--accent)}
+.phase[aria-current="true"] small{color:inherit;opacity:.85}
+
+.stage{display:grid;grid-template-columns:minmax(0,1.45fr) minmax(0,1fr);gap:20px;align-items:start}
+.col{display:flex;flex-direction:column;gap:12px;min-width:0}
+.col>h2{font-size:15px;font-family:var(--f-mono);font-weight:500;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}
+
+/* projector */
+.screen{background:var(--screen);color:var(--screen-ink);border-radius:14px;border:1px solid var(--screen-line);overflow:hidden;min-height:430px;display:flex;flex-direction:column}
+.screen-bar{display:flex;justify-content:space-between;padding:8px 14px;font:500 11px var(--f-mono);letter-spacing:.1em;color:var(--screen-mute);border-bottom:1px solid var(--screen-line)}
+#hostBody{padding:16px;display:flex;flex-direction:column;gap:14px;flex:1}
+.join-head{display:flex;justify-content:space-between;align-items:flex-end;gap:12px;flex-wrap:wrap}
+.lbl{display:block;font:500 11px var(--f-mono);letter-spacing:.1em;text-transform:uppercase;color:var(--screen-mute)}
+.code{font:800 44px/1 var(--f-display);letter-spacing:.06em}
+.count{font:500 14px var(--f-mono);color:var(--screen-mute)} .count b{font:800 44px/1 var(--f-display);color:var(--screen-ink);margin-right:6px}
+.msg{margin:0;min-height:1.5em;color:var(--screen-mute);font-size:15px}
+.rhead{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.rhead b{font:800 22px var(--f-display)}
+.tag{font:500 12px var(--f-mono);padding:3px 9px;border-radius:99px;background:var(--screen-2);border:1px solid var(--screen-line);color:var(--screen-mute)}
+.tag.hot{background:var(--gold);color:var(--gold-ink);border-color:transparent}
+
+.lane{display:flex;align-items:center;gap:12px}
+.lane.stack{flex-direction:column;align-items:stretch}
+.end{flex:none;display:flex;flex-direction:column;font-size:11px;color:var(--screen-mute);font-family:var(--f-mono);width:92px}
+.end b{font:700 13px var(--f-mono);color:var(--gold);letter-spacing:.08em}
+.lane.stack .end{width:auto;flex-direction:row;gap:8px;align-items:baseline}
+.lane.stack .end.rear{order:3}
+.chips{flex:1;min-width:0;display:flex;flex-wrap:wrap;gap:8px;min-height:52px;align-content:flex-start}
+.chip{display:flex;align-items:center;padding:6px 12px 6px 10px;background:var(--screen-2);border:1px solid var(--screen-line);border-radius:8px;animation:in .35s ease both;font-family:var(--f-body);color:var(--screen-ink)}
+.chip .pos{font:500 12px var(--f-mono);color:var(--screen-mute);padding-right:8px;margin-right:8px;border-right:1px dashed var(--screen-line)}
+.chip .nm{font-weight:700;font-size:15px;white-space:nowrap}
+.chip.me{background:var(--gold);color:var(--gold-ink);border-color:transparent}
+.chip.me .pos{color:inherit;border-color:#2b1c0066}
+.chip.flag{outline:3px solid var(--screen-bad);background:#4a1a1f;color:var(--screen-ink)}
+.chip.leave{animation:out .38s ease both}
+.chips.compact .chip{padding:3px 7px}
+.chips.compact .pos{border:0;margin:0;padding:0;color:inherit;font-size:11px}
+.chips.compact .pos::before{content:"#"}
+.chips.compact .nm{display:none}
+@keyframes in{from{opacity:0;transform:translateX(20px) scale(.88)}to{opacity:1;transform:none}}
+@keyframes out{to{opacity:0;transform:translateX(-26px) scale(.8)}}
+
+.timer{height:8px;border-radius:99px;background:var(--screen-2);overflow:hidden}
+.timer i{display:block;height:100%;width:100%;background:var(--gold)}
+.reports{font:500 13px var(--f-mono);color:var(--screen-mute)} .reports span{color:var(--screen-ink);font-size:18px}
+.banner{padding:12px 14px;border-radius:10px;background:var(--screen-2);border-left:5px solid var(--screen-mute);font-size:15px}
+.banner.bad{border-color:var(--screen-bad)} .banner.good{border-color:var(--screen-good)}
+.banner b{display:block;font:800 18px var(--f-display);margin-bottom:2px}
+.story{margin:0;padding:0;list-style:none;display:flex;flex-direction:column;gap:6px}
+.story li{padding:7px 12px;border-radius:8px;background:var(--screen-2);color:var(--screen-mute);font-size:15px;border:1px solid transparent}
+.story li.on{color:var(--screen-ink);border-color:var(--gold)}
+.q{margin:0;font:800 22px/1.2 var(--f-display)}
+.podium{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;align-items:end;min-height:220px}
+.pod{display:flex;flex-direction:column;justify-content:flex-end;gap:6px;text-align:center}
+.pod .bar{background:var(--screen-2);border:1px solid var(--screen-line);border-radius:10px 10px 0 0;display:flex;align-items:flex-start;justify-content:center;padding-top:8px;font:800 28px var(--f-display);color:var(--gold)}
+.pod.p1 .bar{height:150px;background:var(--gold);color:var(--gold-ink);border-color:transparent} .pod.p2 .bar{height:110px} .pod.p3 .bar{height:80px}
+.pod b{font-size:16px} .pod small{font:500 12px var(--f-mono);color:var(--screen-mute)}
+.closing{font:800 24px/1.2 var(--f-display);margin:0}
+
+.ctl{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.ctl small{font:400 12px var(--f-mono);color:var(--muted);margin-right:4px}
+
+/* player device */
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:10px;overflow:hidden}
+.seg button{font:600 13px var(--f-body);padding:6px 14px;border:0;background:var(--surface);color:var(--ink);cursor:pointer;text-transform:none;letter-spacing:0}
+.seg button[aria-pressed="true"]{background:var(--ink);color:var(--bg)}
+.device{margin:0 auto;background:var(--surface);overflow:hidden;display:flex;flex-direction:column}
+.device.phone{width:min(100%,312px);height:680px;border:9px solid var(--frame);border-radius:36px}
+.device.desk{width:100%;min-height:480px;border:1px solid var(--line);border-radius:12px}
+.dbar{display:none;align-items:center;gap:6px;padding:8px 12px;background:var(--surface-2);border-bottom:1px solid var(--line);font:400 12px var(--f-mono);color:var(--muted)}
+.dbar i{width:10px;height:10px;border-radius:50%;background:var(--line)}
+.desk .dbar{display:flex}
+.pscreen{flex:1;display:flex;flex-direction:column;min-height:0}
+.pbar{display:flex;justify-content:space-between;padding:10px 16px;font:500 12px var(--f-mono);color:var(--muted);border-bottom:1px solid var(--line)}
+.pbar .sc{color:var(--ink);font-weight:500}
+.pmain{flex:1;overflow-y:auto;padding:18px 16px;display:flex;flex-direction:column;gap:14px;justify-content:safe center}
+.desk .pmain{padding:28px 48px;max-width:640px;width:100%;margin:0 auto}
+.pmain h3{font-size:26px;font-weight:800}
+.pmain p{margin:0}
+.hint{color:var(--muted);font-size:14px}
+.field{display:flex;flex-direction:column;gap:6px}
+.field label{font:600 13px var(--f-body)}
+input[type=text]{font:600 18px var(--f-body);padding:12px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--ink);width:100%}
+.ticket{border:2px dashed var(--accent);border-radius:14px;padding:16px;text-align:center;display:flex;flex-direction:column;gap:2px}
+.ticket .big{font:800 64px/1 var(--f-display);color:var(--accent)}
+.mini{display:flex;flex-wrap:wrap;gap:5px;align-items:center;font-size:12px}
+.mini span{padding:3px 8px;border-radius:6px;background:var(--surface-2)}
+.mini .you{background:var(--gold);color:var(--gold-ink);font-weight:700}
+.mini .dots{background:none;padding:0 2px;color:var(--muted)}
+.mini .tagx{font:500 10px var(--f-mono);background:none;color:var(--muted);padding:0}
+.singit{width:100%;border:0;border-radius:18px;background:var(--alert);color:var(--alert-ink);font:800 34px var(--f-display);padding:44px 12px;cursor:pointer;box-shadow:0 6px 0 rgba(0,0,0,.28);transition:transform .08s}
+.singit:active:not(:disabled){transform:translateY(4px);box-shadow:0 2px 0 rgba(0,0,0,.28)}
+.singit:disabled{background:var(--surface-2);color:var(--muted);box-shadow:none;cursor:not-allowed}
+.opts{display:grid;gap:8px}
+.opt{display:flex;gap:12px;align-items:center;text-align:left;font:700 17px var(--f-body);padding:13px 14px;border-radius:12px;border:2px solid var(--line);background:var(--surface);color:var(--ink);cursor:pointer}
+.opt:hover{border-color:var(--accent)}
+kbd{font:500 12px var(--f-mono);border:1px solid var(--line);border-radius:5px;padding:1px 6px;color:var(--muted)}
+.result{border-radius:14px;padding:16px;background:var(--surface-2);display:flex;flex-direction:column;gap:6px}
+.result .pts{font:800 54px/1 var(--f-display)} .result.ok .pts{color:var(--good)} .result.no .pts{color:var(--bad)} .result.zero .pts{color:var(--muted)}
+.keyhint{font:400 12px var(--f-mono);color:var(--muted);text-align:center}
+.phone .keyhint{display:none}
+
+/* explainer */
+.explain{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:20px;display:flex;flex-direction:column;gap:14px}
+.explain h2{font-size:26px;font-weight:800}
+.cols{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:20px}
+.cols h3{font:500 12px var(--f-mono);letter-spacing:.08em;text-transform:uppercase;color:var(--muted);margin-bottom:6px}
+.cols p{margin:0;font-size:15px}
+.concepts{display:flex;flex-direction:column;gap:10px}
+.concepts h2{font:500 13px var(--f-mono);letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+.cgrid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
+.cc{padding:10px 12px;border-radius:10px;border:1px dashed var(--line);color:var(--muted);transition:background .3s,color .3s,border-color .3s}
+.cc b{display:block;font:800 17px var(--f-display)} .cc span{font-size:13px}
+.cc.lit{background:var(--gold);color:var(--gold-ink);border:1px solid transparent}
+.note{font-size:13px;color:var(--muted);margin:0}
+
+.glanes{display:grid;grid-template-columns:repeat(auto-fill,minmax(176px,1fr));gap:8px}
+.gcard{background:var(--screen-2);border:1px solid var(--screen-line);border-radius:10px;padding:8px}
+.gcard.mine{border-color:var(--gold)}
+.gname{display:flex;justify-content:space-between;font:700 12px var(--f-body);margin-bottom:6px}
+.gname span{font:500 11px var(--f-mono);color:var(--screen-mute)}
+.gcard .chips{min-height:26px;gap:4px}
+.gcard .chip{background:var(--screen)}
+.gcard .chip.me{background:var(--gold);color:var(--gold-ink)}
+.acc{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.acc .opt{justify-content:center}
+.feed{min-height:4.2em;display:flex;flex-direction:column;gap:2px;font-size:14px;color:var(--screen-mute)}
+.gg{display:grid;grid-template-columns:repeat(auto-fill,minmax(112px,1fr));gap:6px}
+.gt{display:flex;align-items:center;gap:6px;padding:6px 9px;border-radius:8px;background:var(--screen-2);font-size:12px;border:1px solid transparent}
+.gt.mine{border-color:var(--gold)}
+.gt span{margin-left:auto;font:500 12px var(--f-mono);color:var(--screen-ink)}
+.pfeed p{font-size:13px;color:var(--muted)}
+.rkb{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));grid-template-rows:repeat(6,auto);grid-auto-flow:column;gap:6px}
+.gt em{font:500 11px var(--f-mono);font-style:normal;color:var(--screen-mute);min-width:16px}
+.gt b{font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.gt .mv{font:500 11px var(--f-mono);margin-left:auto}
+.gt .mv+span{margin-left:6px}
+.mv.up{color:var(--screen-good)} .mv.dn{color:var(--screen-bad)}
+.rkcard{border:2px solid var(--gold);border-radius:14px;padding:12px 14px;display:flex;flex-direction:column;gap:6px;background:var(--surface-2)}
+.rkcard .row{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap}
+.rkcard .big{font:800 44px/1 var(--f-display)}
+.rkcard .mv{font:600 14px var(--f-mono)} .rkcard .mv.up{color:var(--good)} .rkcard .mv.dn{color:var(--bad)}
+.gt .gtg{font:500 10px var(--f-mono);color:var(--screen-mute);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:70px}
+.gt .gtg+.mv,.gt .gtg+span{margin-left:auto}
+@media (max-width:760px){.gt .gtg{display:none}.gt .mv,.gt b+span{margin-left:auto}}
+.chat{flex:none;border-top:1px solid var(--line);background:var(--surface);display:flex;flex-direction:column}
+.chat[hidden]{display:none}
+.chat-h{display:flex;align-items:center;gap:8px;width:100%;border:0;background:var(--surface-2);color:var(--ink);font:700 13px var(--f-body);padding:9px 14px;cursor:pointer;text-align:left;text-transform:none;letter-spacing:0}
+.chat-h .cprev{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:400;color:var(--muted)}
+.chat-h .cbadge{background:var(--alert);color:var(--alert-ink);border-radius:99px;font:600 11px var(--f-mono);padding:1px 7px}
+.chat-h .cbadge:empty{display:none}
+.chat-b{display:none;flex-direction:column;gap:6px;padding:8px 12px 10px}
+.chat.open .chat-b{display:flex}
+.chat-l{height:76px;overflow-y:auto;display:flex;flex-direction:column;gap:4px;font-size:13px}
+.desk .chat-l{height:150px}
+.chat-l>:first-child{margin-top:auto}
+.cm{padding:4px 9px;border-radius:9px;background:var(--surface-2);align-self:flex-start;max-width:88%;word-break:break-word}
+.cm b{font-weight:700;margin-right:4px}
+.cm.me{align-self:flex-end;background:var(--gold);color:var(--gold-ink)}
+.cm.sys{align-self:center;background:none;color:var(--muted);font:400 11px var(--f-mono)}
+.chat-q{display:flex;gap:5px;overflow-x:auto;padding-bottom:2px}
+.chat-q button{flex:none;font:600 12px var(--f-body);padding:5px 10px;border-radius:99px;border:1px solid var(--line);background:var(--surface);color:var(--ink);cursor:pointer;text-transform:none;letter-spacing:0;white-space:nowrap}
+.chat-f{display:flex;gap:6px}
+.chat-f input[type=text]{font:500 14px var(--f-body);padding:8px 10px}
+.chat-f button{border:0;border-radius:10px;background:var(--ink);color:var(--bg);font:700 13px var(--f-body);padding:0 14px;cursor:pointer;text-transform:none;letter-spacing:0}
+.chat-f input:disabled,.chat-f button:disabled,.chat-q button:disabled{opacity:.5;cursor:not-allowed}
+.chip.sel{outline:3px solid var(--gold);outline-offset:1px}
+.pslot.pick .chip{cursor:pointer}
+.chip.jump{animation:jump .45s ease}
+@keyframes jump{0%{transform:scale(1)}40%{transform:translateY(-8px) scale(1.12)}100%{transform:none}}
+.ba{display:flex;flex-direction:column;gap:8px}
+.mini .tagx{min-width:56px}
+.rule{font-size:14px}
+.fifo{border-left:4px solid var(--gold);padding:8px 12px;background:var(--surface-2);border-radius:8px;display:flex;flex-direction:column;gap:4px;font-size:14px}
+.fifo b{font-family:var(--f-display);font-size:15px}
+.tkt{font:500 11px var(--f-mono);color:var(--muted);letter-spacing:0}
+.pslot{display:flex;flex-direction:column;gap:6px}
+.plabels{display:flex;justify-content:space-between;font:700 11px var(--f-mono);letter-spacing:.08em;color:var(--muted)}
+.pslot .chips{min-height:44px;padding:8px;border:1px solid var(--line);border-radius:12px;background:var(--surface-2)}
+.pslot .chip{padding:4px 9px}.pslot .chip .nm{font-size:14px}
+.pstory li{background:var(--surface-2);color:var(--muted);font-size:14px;padding:6px 10px}
+.pstory li.on{color:var(--ink);border-color:var(--gold)}
+@media (max-width:980px){.stage{grid-template-columns:minmax(0,1fr)}.cgrid{grid-template-columns:repeat(2,minmax(0,1fr))}.cols{grid-template-columns:minmax(0,1fr)}}
+@media (max-width:760px){.lane:not(.stack){flex-direction:column;align-items:stretch}.lane:not(.stack) .end{width:auto;flex-direction:row;gap:8px;align-items:baseline}.lane:not(.stack) .end.rear{order:3}.phases{grid-template-columns:repeat(2,minmax(0,1fr))}.code,.count b{font-size:36px}}
+@media (prefers-reduced-motion:reduce){*{animation-duration:.01ms!important}}
+</style>
+
+<div class="wrap">
+  <header class="top">
+    <div>
+      <p class="eyebrow">Group 4 · Data Structures · Queues</p>
+      <h1>Pila</h1>
+      <p class="lede">Laruin mo ito bilang isang player. Online class ito sa MS Teams. Ang kaliwa ay ang screen share ng host. Ang kanan ay ang web page na nakikita ng bawat classmate, sa phone man o desktop.</p>
+    </div>
+    <button class="btn ghost" id="resetAll">I-reset ang demo</button>
+  </header>
+
+  <nav class="phases" id="phases" aria-label="Mga phase ng laro"></nav>
+
+  <main class="stage">
+    <section class="col" aria-label="Screen share">
+      <h2><span>Screen share ng host (Teams)</span></h2>
+      <div class="screen"><div class="screen-bar"><span>SCREEN SHARE · MS TEAMS</span><span id="hostMeta"></span></div><div id="hostBody"></div></div>
+      <div class="ctl" id="hostCtl"></div>
+    </section>
+    <section class="col" aria-label="Player">
+      <h2><span>Web page ng player</span>
+        <span class="seg" role="group" aria-label="Uri ng device"><button data-dev="phone" aria-pressed="true">Phone</button><button data-dev="desk" aria-pressed="false">Desktop</button></span>
+      </h2>
+      <div class="device phone" id="device"><div class="dbar"><i></i><i></i><i></i><span>&nbsp;pila · room 4821</span></div><div class="pscreen" id="pbody"></div></div>
+    </section>
+  </main>
+
+  <section class="explain" id="explain"></section>
+  <section class="concepts"><h2>Mga konsepto na lumabas habang naglalaro</h2><div class="cgrid" id="cgrid"></div></section>
+</div>
+
+<script>
+(()=>{
+'use strict';
+const $=(s,r=document)=>r.querySelector(s);
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const WIN=6000, PW=15000, CAP=60, CLASS=55;
+
+const NAMES=['Migo','Jhen','Paolo','Aira','Dindo','Lea','Rey','Cams','Joel','Bea','Nico','Trixie','Gab','Mara','Enzo','Pia','Karl','Sam','Ivy','Jude','Alex','Cleo','Dan','Ella','Faye','Gino','Hana','Ian','Jo','Kai','Liza','Marco','Nina','Owen','Pat','Quin','Rhea','Seth','Tina','Uly','Vic','Wen','Xian','Yna','Zed','Abby','Bong','Cher','Dex','Elle','Fritz','Gwen','Hugo','Iya','Jem','Kris','Lance','Mo','Rico','Tess','Vince','Yumi'];
+
+const PHASES=[
+ {label:'Sumali',time:'0:30',title:'Sumali sa pila',cols:[
+  ['Sa screen share','Ipinapakita ng host ang room code at ang pila ng bawat grupo. Palabas lang ito. Hindi ito kailangan ng player para maglaro.'],
+  ['Sa web page ng player','Ilagay ang nickname, pindutin ang Sumali. Awtomatiko kang mapupunta sa isang grupo na may 5 players. Bawat grupo ay may sariling pila. Makikita mo ang number mo at ang pila ng grupo mo.'],
+  ['Rules at puntos','Walang login. Cap ay 60. Kapag puno na, ang susunod na sasali ay makakakita ng "Puno na!". Subukan ang mga button sa ilalim ng screen share.']]},
+ {label:'Hanapin ang Sumingit',time:'2:00',title:'Hanapin ang Sumingit',cols:[
+  ['Sa screen share','Ipinapakita ng host ang timer, kung ilan na ang sumagot, at ang ranking ng top 10 players. Nag-a-update ang ranking pagkatapos ng bawat round, may ▲▼ kung sino ang umakyat o bumaba. Individual ang ranking: bawat player ay may sariling puntos. Hindi ipinapakita kung sino ang Sumingit hanggang matapos ang round.'],
+  ['Sa web page ng player','Bawat grupo ay may sariling pila na may 5 players at isang lihim na Sumingit. Isang galaw lang bawat round. 1) Tandaan ang pila. 2) Pipili ang Sumingit kung saan siya sisingit sa harap niya, o mag-bluff. 3) Pumili ang mga Inspector kung sino ang sumingit, o "Walang sumingit". Isang sagot lang bawat round. Isa sa 3 round ay patas: walang Sumingit, at ang tamang sagot ay "Walang sumingit". Pagkatapos ng bawat round, ipinapakita ang ranking mo at ang tamang takbo ng pila. Bukas ang chat ng grupo mo sa usapan bago sumagot (15 segundo). Puwedeng tumulong ang Sumingit, o magsinungaling para sa sarili niyang puntos.'],
+  ['Rules at puntos','Inspector: +100 sa tamang sagot (hanggang +20 bonus sa bilis), −50 sa mali, 0 kung walang sagot. Sumingit: +50 sa bawat Inspector na nagkamali, hanggang +200. Kaya may dahilan siyang gawin ang role. Ang grupo ay para sa pila at chat, pero individual ang ranking. 3 round. Iba ang Sumingit bawat round at walang uulit, kaya puwedeng ibawas ng mga Inspector ang dating Sumingit. Sa demo, may 4 na bot na kagrupo mo. Puwede mong palitan ang role sa ilalim ng screen share.']]},
+ {label:'Sino ang Susunod?',time:'1:30',title:'Sino ang Susunod?',cols:[
+  ['Sa screen share','Ipinapakita ng host ang timer, kung ilan na ang sumagot, at ang ranking ng top 10 players pagkatapos ng bawat puzzle. Magkakaiba ang puzzle ng bawat grupo, kaya walang kopyahan sa ibang grupo.'],
+  ['Sa web page ng player','Ang pila ay ang totoong grupo mo. Panoorin ang mga hakbang: may tinatawag (dequeue) at may dumarating (enqueue). Pagkatapos, may tanong na may apat na sagot. Tatlong puzzle, mas mahirap bawat isa.'],
+  ['Rules at puntos','+150 sa tamang sagot, walang bawas sa mali. 15 segundo pagkatapos ng animation. Bawat isa ay may sariling puntos, kaya individual ang ranking. Bukas ang chat habang bukas ang tanong, para magtulungan ang grupo. Mag-ingat: puwedeng mali ang sagot ng kachat mo. Sa demo, may 4 na bot na kagrupo mo.']]},
+ {label:'Finale',time:'0:30',title:'Finale at reveal',cols:[
+  ['Sa screen share','Top 3 players sa podium. Pagkatapos, isang linya: "Lahat ng nilaro ninyo ay queue." Dito ka papasok sa slide 2.'],
+  ['Sa web page ng player','Makikita ng bawat isa ang rank niya sa lahat ng players, ang puntos niya, at ang top 3.'],
+  ['Bakit ito gumagana','Hindi mo na kailangang ipaliwanag kung ano ang queue. Nalaro na nila ang enqueue, dequeue, front, rear, FIFO, overflow, at underflow.']]}
+];
+const CONCEPTS=[
+ ['enqueue','Enqueue','Pumapasok sa rear'],['dequeue','Dequeue','Lumalabas sa front'],
+ ['front','Front','Unang nasa pila'],['rear','Rear','Huling nasa pila'],
+ ['peek','Peek','Sumilip kung sino ang susunod'],['fifo','FIFO','Una sa pila, una sa labas'],
+ ['overflow','Overflow','Puno na ang pila'],['underflow','Underflow','Walang matatawag']
+];
+const ROUNDS=[0,1,2];
+const PUZZLES=[0,1,2];
+const GNAMES=['Halo-halo','Taho','Isaw','Pandesal','Fishball','Turon','Balut','Mami','Sinigang','Kwek-kwek','Tokneneng','Lechon'];
+
+let S,run=0,line=null,botN=0;
+const fresh=()=>({pzs:[],hist:[],g3list:[],gs3:[],gi:-1,mi:0,role:'insp',gname:'Halo-halo',mates:[],g:null,live:false,nextOn:false,gs:[],note:'',phase:0,device:'phone',nick:'Tala',joined:false,called:false,overflow:false,lit:new Set(),
+  r:0,rState:'idle',pressed:false,window:false,ptime:0,t0:0,rDelta:0,rWhy:'',rBad:false,s2:[],
+  pz:0,pzState:'idle',pick:null,pzDelta:0,s3:[],rank:0,board:[],rk:null,mv:{},rkc:null,used:[],roster:[],chat:[],chatOn:true,chatOpen:false,unread:0});
+const total=()=>S.s2.reduce((a,b)=>a+b,0)+S.s3.reduce((a,b)=>a+b,0)+(S.live&&S.g?S.g.delta:0);
+const Q=()=>line.items;
+const plEl=document.createElement('div');plEl.className='chips pchips';
+const pl=LineView(plEl);
+function Dual(h){return{get items(){return h.items;},set(a){h.set(a);pl.set(a);},add(p,at){h.add(p,at);pl.add(p,at);},remove(id){const r=h.remove(id);pl.remove(id);return r;},flag(id){h.flag(id);pl.flag(id);}};}
+const slotHTML='<div class="pslot"><div class="plabels"><b>FRONT</b><span class="tkt">bilang = TICKET</span><b>REAR</b></div><div id="pslot"></div></div>';
+const slotPick=slotHTML.replace('class="pslot"','class="pslot pick"');
+const rowHTML=(label,names)=>'<div class="mini"><span class="tagx">'+label+'</span>'+names.map(n=>'<span'+(n===S.rFlag?' class="you"':'')+'>'+esc(n)+'</span>').join('')+'</div>';
+const baHTML=()=>'<div class="ba">'+rowHTML('DATI',S.rBefore||[])+rowHTML('NGAYON',S.rAfter||[])+'</div>';
+const storyLis=Z=>['Pila (front → rear): '+Z.start.join(', ')].concat(Z.steps.map(x=>x.t)).map((t,i)=>'<li data-i="'+i+'">'+esc(t)+'</li>').join('');
+
+/* ---------- line view ---------- */
+function LineView(el){
+  const items=[],nodes=new Map();
+  const mk=p=>{const d=document.createElement('div');d.className='chip'+(p.me?' me':'');d.dataset.id=p.id;d.innerHTML='<span class="pos"></span><span class="nm">'+esc(p.name)+'</span>';return d;};
+  const paint=()=>items.forEach((p,i)=>{const n=nodes.get(p.id);if(n){n.style.order=i;n.firstChild.textContent=p.t!=null?'#'+p.t:i+1;}});
+  return{items,el,
+    set(arr){nodes.forEach(n=>n.remove());nodes.clear();items.length=0;arr.forEach(p=>{items.push(p);const n=mk(p);n.style.animation='none';nodes.set(p.id,n);el.appendChild(n);});paint();},
+    add(p,at){const i=at==null?items.length:at;items.splice(i,0,p);const n=mk(p);nodes.set(p.id,n);el.appendChild(n);paint();},
+    remove(id){const i=items.findIndex(p=>p.id===id);if(i<0)return null;const p=items.splice(i,1)[0];const n=nodes.get(id);nodes.delete(id);if(n){n.classList.add('leave');setTimeout(()=>n.remove(),380);}paint();return p;},
+    flag(id){const n=nodes.get(id);if(n)n.classList.add('flag');},
+    moveTo(id,at){const i=items.findIndex(p=>p.id===id);if(i<0)return;const p=items.splice(i,1)[0];items.splice(at,0,p);paint();const n=nodes.get(id);if(n){n.classList.remove('jump');void n.offsetWidth;n.classList.add('jump');}},
+    selOnly(id){nodes.forEach(n=>n.classList.remove('sel'));const n=id&&nodes.get(id);if(n)n.classList.add('sel');}
+  };
+}
+const laneHTML=stack=>'<div class="lane'+(stack?' stack':'')+'"><div class="end front"><b>FRONT</b><span>dequeue: lalabas dito</span></div><div class="chips'+(stack?' compact':'')+'" id="line"></div><div class="end rear"><b>REAR</b><span>enqueue: papasok dito</span></div></div>';
+const tick=async(ms,my)=>{await sleep(ms);return my===run;};
+
+/* ---------- concepts ---------- */
+function renderConcepts(){
+  $('#cgrid').innerHTML=CONCEPTS.map(c=>'<div class="cc" data-c="'+c[0]+'"><b>'+c[1]+'</b><span>'+c[2]+'</span></div>').join('');
+}
+function light(id){S.lit.add(id);const n=$('[data-c="'+id+'"]');if(n)n.classList.add('lit');}
+function syncLit(){S.lit.forEach(id=>{const n=$('[data-c="'+id+'"]');if(n)n.classList.add('lit');});}
+
+/* ---------- host controls ---------- */
+function setCtl(list){
+  $('#hostCtl').innerHTML='<small>Kontrol ng host:</small>'+list.map(c=>'<button class="btn '+(c[3]||'ghost')+'" data-ctl="'+c[0]+'"'+(c[2]?' disabled':'')+'>'+esc(c[1])+'</button>').join('')+(S.phase===1||S.phase===2?'<button class="btn ghost" data-ctl="chat">Chat: '+(S.chatOn?'ON':'OFF')+'</button>':'');
+}
+function enableCtl(id){const b=$('[data-ctl="'+id+'"]');if(b)b.disabled=false;}
+const setMsg=t=>{const m=$('#hostMsg');if(m)m.textContent=t;};
+const setTag=(t,hot)=>{const g=$('#tag');if(g){g.textContent=t;g.classList.toggle('hot',!!hot);}};
+function runBar(ms){const b=$('#bar');if(!b)return;b.style.transition='none';b.style.width='100%';requestAnimationFrame(()=>requestAnimationFrame(()=>{b.style.transition='width '+ms+'ms linear';b.style.width='0%';}));}
+
+/* ---------- phase 1: sumali (bawat grupo ay may sariling pila) ---------- */
+const GSIZE=5,GNUM=12;
+let GV=[];
+const gTotal=()=>GV.reduce((a,v)=>a+v.items.length,0);
+const gPick=()=>{let best=-1;for(let i=0;i<GNUM;i++){if(GV[i].items.length<GSIZE&&(best<0||GV[i].items.length<GV[best].items.length))best=i;}return best;};
+function updCount(){const c=$('#cnt');if(c)c.textContent=gTotal();GV.forEach((v,i)=>{const e=$('#gc'+i);if(e)e.textContent=v.items.length+'/'+GSIZE;});if(S.joined)renderPlayer();}
+function addBot(){const gi=gPick();if(gi<0)return false;const p={id:'b'+(++botN),name:NAMES[botN%NAMES.length]};GV[gi].add(p);updCount();return true;}
+function enter1(my){
+  S.joined=false;S.called=false;S.overflow=false;S.gi=-1;botN=0;
+  $('#hostBody').innerHTML='<div class="join-head"><div><span class="lbl">Room code</span><b class="code">4821</b></div><div class="count"><b id="cnt">0</b>/ '+(GSIZE*GNUM)+' players</div></div><div class="glanes">'+GNAMES.map((n,i)=>'<div class="gcard" id="gcard'+i+'"><div class="gname"><b>'+n+'</b><span id="gc'+i+'">0/'+GSIZE+'</span></div><div class="chips compact" id="gl'+i+'"></div></div>').join('')+'</div><p class="msg" id="hostMsg">Bawat sali ay enqueue sa rear ng sariling pila ng grupo. Kaliwa ang front.</p>';
+  GV=GNAMES.map((n,i)=>LineView($('#gl'+i)));
+  setCtl([['fill','Punuin hanggang '+(GSIZE*GNUM)],['deq','Tawagin ang susunod sa bawat grupo'],['redo','Ulitin']]);
+  light('front');light('rear');
+  renderPlayer();
+  (async()=>{while(gTotal()<48){if(my!==run)return;addBot();light('enqueue');await sleep(gTotal()<24?160:350);}})();
+}
+async function fillUp(my){
+  while(gPick()>=0&&my===run){addBot();await sleep(35);}
+  if(my===run){setMsg('Puno na! '+(GSIZE*GNUM)+'/'+(GSIZE*GNUM)+'. Overflow: bawal na ang dagdag. Subukang sumali sa kanan.');light('overflow');}
+}
+function dequeueOne(){
+  let n=0;
+  GV.forEach(v=>{if(v.items.length){const f=v.items[0];v.remove(f.id);n++;if(f.me)S.called=true;}});
+  if(!n){setMsg('Underflow! Walang matatawag kasi walang laman ang mga pila.');light('underflow');return;}
+  light('dequeue');setMsg('Tinawag ang front ng bawat grupo. Ang susunod sa bawat pila ay #1 na.');updCount();renderPlayer();
+}
+function joinNow(){
+  const gi=gPick();
+  if(gi<0){S.overflow=true;light('overflow');renderPlayer();return;}
+  const nick=(S.nick||'').trim()||'Tala';S.nick=nick;
+  GV[gi].add({id:'me',name:nick,me:true});S.gi=gi;S.gname=GNAMES[gi];light('enqueue');S.joined=true;
+  const card=$('#gcard'+gi);if(card)card.classList.add('mine');
+  updCount();setMsg(nick+' ay sumali sa pila ng grupong '+GNAMES[gi]+'.');renderPlayer();
+}
+function miniLine(){
+  const it=GV[S.gi].items;
+  return '<div class="mini"><span class="tagx">FRONT</span>'+it.map((p,i)=>'<span'+(p.me?' class="you"':'')+'>'+(i+1)+' '+esc(p.me?'Ikaw':p.name)+'</span>').join('')+'<span class="tagx">REAR</span></div>';
+}
+
+
+/* ---------- ranking ng mga player (bawat round) ---------- */
+const shuf0=a=>a.slice().sort(()=>Math.random()-.5);
+/* individual na ranking: 60 players, 12 grupo */
+function buildRoster(){
+  const used=new Set([S.nick].concat(S.mates));
+  const pool=shuf0(NAMES.filter(n=>!used.has(n)));
+  const R=[{name:S.nick,gi:S.mi,pts:0,me:true}];
+  S.mates.forEach(n=>R.push({name:n,gi:S.mi,pts:0}));
+  GNAMES.forEach((gn,i)=>{if(i===S.mi)return;for(let q=0;q<5;q++)R.push({name:pool.length?pool.shift():'P'+R.length,gi:i,pts:0});});
+  S.roster=R;S.rk=null;S.mv={};S.rkc=null;
+}
+const standings=()=>S.roster.map((p,idx)=>({idx,name:p.name,gi:p.gi,me:!!p.me,score:p.pts})).sort((a,b)=>b.score-a.score||a.name.localeCompare(b.name)).map((q,r)=>Object.assign(q,{rank:r+1}));
+const rankBoxHTML=()=>'<span class="lbl" id="rklbl">Ranking ng mga player</span><div class="rkb" id="rankbox"></div>';
+const mvHTML=mv=>mv?'<small class="mv '+(mv>0?'up':'dn')+'">'+(mv>0?'▲':'▼')+Math.abs(mv)+'</small>':'';
+function paintRank(){
+  const el=$('#rankbox');if(!el)return;
+  const st=standings();let rows=st.slice(0,10);const me=st.find(q=>q.me);if(me&&me.rank>10)rows=rows.concat([me]);
+  el.innerHTML=rows.map(q=>'<div class="gt'+(q.me?' mine':'')+'"><em>'+q.rank+'</em><b>'+esc(q.name)+'</b><small class="gtg">'+esc(GNAMES[q.gi])+'</small>'+mvHTML(S.mv[q.idx]||0)+'<span>'+q.score+'</span></div>').join('');
+}
+function commitRank(label){
+  const st=standings(),old=S.rk;S.mv={};S.rk={};
+  st.forEach(q=>{S.mv[q.idx]=old?old[q.idx]-q.rank:0;S.rk[q.idx]=q.rank;});
+  const me=st.find(q=>q.me),above=st[me.rank-2],below=st[me.rank];
+  S.rkc={label,rank:me.rank,total:st.length,mv:S.mv[me.idx]||0,score:me.score,
+    top:st.slice(0,3).map(q=>({name:q.name,group:GNAMES[q.gi],score:q.score,me:q.me})),
+    gap:me.rank===1?(below?{lead:true,by:me.score-below.score,name:below.name}:null):{lead:false,by:above.score-me.score,name:above.name,rank:above.rank}};
+  const l=$('#rklbl');if(l)l.textContent='Ranking pagkatapos ng '+label;
+  paintRank();
+}
+function rankCardHTML(label){
+  const c=S.rkc;if(!c||c.label!==label)return '';
+  const mv=c.mv>0?'<span class="mv up">▲ '+c.mv+'</span>':c.mv<0?'<span class="mv dn">▼ '+Math.abs(c.mv)+'</span>':'<span class="mv">walang galaw</span>';
+  let gap='';
+  if(c.gap){gap=c.gap.lead?'Ikaw ang nangunguna. Lamang ng '+c.gap.by+' pts kay '+esc(c.gap.name)+'.':(c.gap.by===0?'Kapantay mo si '+esc(c.gap.name)+' (#'+c.gap.rank+'). Isang tamang sagot pa para umakyat.':c.gap.by+' pts na lang para maabot si '+esc(c.gap.name)+' (#'+c.gap.rank+').');}
+  return '<div class="rkcard"><span class="hint">Ranking pagkatapos ng '+esc(label)+'</span><div class="row"><span class="big">#'+c.rank+'</span>'+mv+'<span>sa '+c.total+' players · '+c.score+' pts</span></div>'+(gap?'<p class="hint">'+gap+'</p>':'')+'<div class="mini">'+c.top.map((q,i)=>'<span'+(q.me?' class="you"':'')+'>'+(i+1)+' '+esc(q.name)+' '+q.score+'</span>').join('')+'</div></div>';
+}
+function simRound(fair){
+  for(let i=0;i<GNAMES.length;i++){if(i===S.mi)continue;
+    const ms=S.roster.filter(p=>p.gi===i),ci=fair?-1:Math.floor(Math.random()*ms.length);let w=0;
+    ms.forEach((p,j)=>{if(j===ci)return;if(Math.random()<(fair?.6:.7))p.pts+=100+Math.round(Math.random()*20);else{p.pts-=50;w++;}});
+    if(ci>=0)ms[ci].pts+=50*w;
+  }
+}
+const chatLive=()=>S.chatOn&&((S.phase===1&&S.rState==='accuse')||(S.phase===2&&(S.pzState==='open'||S.pzState==='done')));
+
+/* ---------- chat ng grupo ---------- */
+const chatEl=document.createElement('div');chatEl.className='chat';chatEl.hidden=true;
+chatEl.innerHTML='<button class="chat-h" type="button" data-act="chat-toggle" aria-expanded="false"><span>Chat ng grupo</span><span class="cbadge" id="cbadge"></span><span class="cprev" id="cprev"></span><span id="car">▲</span></button><div class="chat-b"><div class="chat-l" id="clist" aria-live="polite"></div><div class="chat-q" id="cq"></div><form class="chat-f" id="cform" autocomplete="off"><input type="text" id="cin" maxlength="80" placeholder="Mag-type sa grupo mo"><button type="submit">Send</button></form></div>';
+let lastSend=0;
+function chatQuick(){
+  if(S.phase===1)return S.mates.map(n=>'Si '+n+' yata').concat(['Parang walang sumingit','Hindi ako sure']);
+  if(S.phase===2)return ['Sagot ko: 1','Sagot ko: 2','Sagot ko: 3','Sagot ko: 4','Hindi ako sure'];
+  return [];
+}
+function renderChat(){
+  const show=S.phase===1||S.phase===2;chatEl.hidden=!show;if(!show)return;
+  chatEl.classList.toggle('open',S.chatOpen);
+  chatEl.querySelector('.chat-h').setAttribute('aria-expanded',S.chatOpen);
+  $('#car',chatEl).textContent=S.chatOpen?'▼':'▲';
+  const lastM=S.chat.filter(m=>!m.sys).slice(-1)[0];
+  $('#cprev',chatEl).textContent=!S.chatOn?'Pinatay ng host':chatLive()?(lastM?lastM.n+': '+lastM.t:'Bukas na. Mag-usap kayo'):'Sarado muna. Bubukas sa usapan';
+  $('#cbadge',chatEl).textContent=!S.chatOpen&&S.unread?S.unread:'';
+  const L=$('#clist',chatEl);
+  L.innerHTML=S.chat.map(m=>m.sys?'<div class="cm sys">'+esc(m.t)+'</div>':'<div class="cm'+(m.me?' me':'')+'">'+(m.me?'':'<b>'+esc(m.n)+'</b>')+esc(m.t)+'</div>').join('')||'<div class="cm sys">Wala pang chat</div>';
+  L.scrollTop=L.scrollHeight;
+  const live=chatLive(),q=$('#cq',chatEl),key=S.phase+'|'+S.mates.join(',')+'|'+live;
+  if(q.dataset.k!==key){q.dataset.k=key;q.innerHTML=chatQuick().map(t=>'<button type="button" data-act="cq" data-t="'+esc(t)+'"'+(live?'':' disabled')+'>'+esc(t)+'</button>').join('');}
+  chatEl.querySelectorAll('input,.chat-f button').forEach(x=>{x.disabled=!live;});$('#cin',chatEl).placeholder=live?'Mag-type sa grupo mo':'Sarado muna ang chat';
+}
+function say(name,text,me){
+  if(!S.chatOn)return;
+  S.chat.push({n:name,t:text,me:!!me});if(S.chat.length>60)S.chat.shift();
+  if(!S.chatOpen&&!me)S.unread++;renderChat();
+}
+function sys(text){S.chat.push({sys:true,t:text});if(S.chat.length>60)S.chat.shift();renderChat();}
+function sendChat(text){
+  text=String(text||'').trim().slice(0,80);
+  if(!text||!chatLive()||performance.now()-lastSend<700)return;
+  lastSend=performance.now();say(S.nick,text,true);
+  const my=run;
+  if(S.mates.length&&Math.random()<.5)setTimeout(()=>{if(run===my)say(S.mates[Math.floor(Math.random()*S.mates.length)],['Sige!','Oo nga','Hmm, hindi ako sure','Game','Sundin ko yan'][Math.floor(Math.random()*5)]);},1200+Math.random()*1500);
+}
+function botChat2(my,g){
+  const bots=g.members.filter(m=>m.id!=='me');
+  const sh=bots.slice().sort(()=>Math.random()-.5).slice(0,2);
+  sh.forEach(m=>setTimeout(()=>{
+    if(run!==my||S.rState!=='accuse')return;
+    let t;
+    if(m.id===g.cutter)t=Math.random()<.7?'Hindi ako yan!':'Si '+nm(pickOther(m.id))+' yata';
+    else if(g.cuts>0)t=Math.random()<.7?'Si '+nm(g.cutter)+' yung sumingit!':'Si '+nm(pickOther(m.id))+' yata?';
+    else t=Math.random()<.6?'Parang walang sumingit.':'Si '+nm(pickOther(m.id))+' yata?';
+    say(m.name,t);
+  },1500+Math.random()*5000));
+}
+function botChat3(my,Z,k){
+  const pr=[.9,.7,.5][k];
+  S.mates.slice().sort(()=>Math.random()-.5).slice(0,2).forEach(n=>setTimeout(()=>{
+    if(run!==my||S.pzState!=='open'&&S.pzState!=='done')return;
+    let i=Z.ans;if(Math.random()>pr){const o=[0,1,2,3].filter(x=>x!==Z.ans);i=o[Math.floor(Math.random()*3)];}
+    say(n,'Sagot ko: '+(i+1));
+  },2000+Math.random()*6000));
+}
+
+/* ---------- phase 2: sumingit (isang galaw lang bawat round) ---------- */
+const WA=4,WM=8000,WC=15000;
+const nm=id=>{const m=S.g&&S.g.members.find(x=>x.id===id);return m?(m.me?'Ikaw':m.name):id;};
+function hostNote(t){const f=$('#feed');if(f)f.innerHTML='<span>'+esc(t)+'</span>';}
+function award(d,why){S.g.delta+=d;S.g.log.push((d>0?'+':'−')+Math.abs(d)+' '+why);}
+const inspN=g=>g.cutter===null?g.members.length:g.members.length-1;
+const ansCount=()=>S.g?Object.keys(S.g.answers).length:0;
+function updAns(){const g=S.g;const e=$('#ansCount');if(e)e.textContent=ansCount();hostNote('Sumagot na: '+ansCount()+' / '+inspN(g));}
+function newGroup(k){
+  const ms=[{id:'me',name:S.nick,me:true}].concat(S.mates.map((n,i)=>({id:'g'+i,name:n})));
+  ms.sort(()=>Math.random()-.5);
+  let cutter=null;
+  if(k!==S.fair){
+    const free=ms.map(m=>m.id).filter(id=>!S.used.includes(id)),bots=free.filter(id=>id!=='me');
+    cutter=(S.role==='cut'&&free.includes('me'))?'me':(bots.length?bots[Math.floor(Math.random()*bots.length)]:free[0]);
+    S.used.push(cutter);
+  }
+  const ci=ms.findIndex(m=>m.id===cutter);
+  if(cutter&&ci<2){const j=2+Math.floor(Math.random()*(ms.length-2));const tmp=ms[ci];ms[ci]=ms[j];ms[j]=tmp;}
+  ms.forEach((m,i)=>{m.t=i+1;});
+  return{members:ms,cutter,cuts:0,answers:{},delta:0,log:[],t0:0,wrong:0,right:0,meOk:false,orig:ms.map(m=>m.name)};
+}
+function doCut(t){
+  const g=S.g;if(!g||S.rState!=='galaw'||g.cuts>0||g.bluff)return;
+  const i=pl.items.findIndex(p=>p.id===g.cutter);if(i<1)return;
+  if(typeof t!=='number'||isNaN(t)||t<0||t>=i)t=Math.floor(Math.random()*i);
+  pl.moveTo(g.cutter,t);g.cuts=1;g.to=t;
+  if(g.cutter==='me')S.note='Hintayin kung mahuhuli ka.';
+  renderPlayer();
+}
+function doBluff(){
+  const g=S.g;if(!g||S.rState!=='galaw'||g.cuts>0||g.bluff||g.cutter!=='me')return;
+  g.bluff=true;S.note='Walang gagalaw sa pila. Hintayin ang usapan.';renderPlayer();
+}
+function accuse(id){
+  const g=S.g;if(!g||S.rState!=='accuse'||S.eff!=='insp'||id==='me'||g.answers.me)return;
+  g.answers.me={pick:id,t:performance.now()-g.t0};updAns();renderPlayer();
+}
+const pickOther=id=>{const o=S.g.members.filter(x=>x.id!==id);return o[Math.floor(Math.random()*o.length)].id;};
+function botAnswers(my){
+  const g=S.g;
+  g.members.filter(m=>m.id!=='me'&&m.id!==g.cutter).forEach(m=>{
+    setTimeout(()=>{
+      if(run!==my||S.rState!=='accuse'||g.answers[m.id])return;
+      const pick=g.cuts>0?(Math.random()<0.7?g.cutter:pickOther(m.id)):(Math.random()<0.6?'none':pickOther(m.id));
+      g.answers[m.id]={pick,t:performance.now()-g.t0};updAns();
+    },2000+Math.random()*8000);
+  });
+}
+function scoreRound(){
+  const g=S.g,insp=g.members.filter(m=>m.id!==g.cutter);let wrong=0;g.pp={};
+  insp.forEach(m=>{
+    const a=g.answers[m.id];const ok=!!a&&(g.cuts>0?a.pick===g.cutter:a.pick==='none');
+    if(!ok)wrong++;
+    g.pp[m.id]=ok?100+Math.round(20*Math.max(0,1-a.t/WC)):(a?-50:0);
+    if(m.id==='me'){
+      g.meOk=ok;
+      if(ok)award(100+Math.round(20*Math.max(0,1-a.t/WC)),'tamang sagot');
+      else if(a)award(-50,'maling sagot');
+      else g.log.push('walang sagot');
+    }
+  });
+  g.wrong=wrong;g.right=insp.length-wrong;
+  if(g.cutter){g.pp[g.cutter]=50*wrong;}
+  if(g.cutter==='me'&&wrong>0)award(wrong*50,wrong+' Inspector ang nalinlang');
+}
+const ctl2=()=>setCtl([['role-insp','Role mo: Inspector',false,S.role==='insp'?'main':'ghost'],['role-cut','Role mo: Sumingit'+(S.used.includes('me')?' (nagamit na)':''),S.used.includes('me'),S.role==='cut'?'main':'ghost'],['next',S.r<ROUNDS.length-1?'Susunod na round →':'Sunod: Sino ang Susunod? →',!S.nextOn,'main']]);
+function enter2(my){
+  S.r=0;S.s2=[];S.rState='idle';S.live=false;S.nextOn=false;S.fair=Math.floor(Math.random()*ROUNDS.length);
+  let mates=(S.gi>=0&&GV[S.gi])?GV[S.gi].items.filter(x=>!x.me).map(x=>x.name):[];
+  mates=mates.concat(NAMES.slice().sort(()=>Math.random()-.5).filter(n=>n!==S.nick&&!mates.includes(n))).slice(0,4);
+  S.mates=mates;S.mi=Math.max(0,GNAMES.indexOf(S.gname));
+  buildRoster();S.used=[];S.chat=[];S.unread=0;
+  $('#hostBody').innerHTML='<div class="rhead"><b id="rlabel"></b><span class="tag" id="tag"></span></div><div class="timer"><i id="bar"></i></div><div class="feed" id="feed"></div><div class="banner" id="banner" hidden></div>'+rankBoxHTML();
+  line=pl;pl.set([]);paintRank();
+  playRound(0,my);
+}
+async function playRound(k,my){
+  S.r=k;S.g=newGroup(k);S.eff=S.g.cutter==='me'?'cut':'insp';S.rState='role';S.note='';S.nextOn=false;S.fifo=[];
+  const g=S.g;
+  $('#rlabel').textContent='Round '+(k+1)+' / '+ROUNDS.length+' · Grupo '+S.gname;setTag('Hanapin ang Sumingit',true);
+  $('#banner').hidden=true;hostNote('Binibigyan ng lihim na role ang bawat player.');
+  const b=$('#bar');b.style.transition='none';b.style.width='100%';
+  pl.set(g.members.map(m=>Object.assign({},m)));
+  sys('Round '+(k+1)+' · Grupo '+S.gname);ctl2();paintRank();renderPlayer();
+  if(!await tick(3500,my))return;
+  for(let c=WA;c>=1;c--){S.rState='tandaan';S.cd=c;setTag('Tandaan ang pila · '+c,true);hostNote('Tandaan ang pila ng grupo mo.');renderPlayer();if(!await tick(1000,my))return;}
+  S.rState='galaw';setTag('Galaw ng Sumingit',true);hostNote('Isang galaw lang ang puwede sa round na ito.');runBar(WM);renderPlayer();
+  if(g.cutter&&g.cutter!=='me'&&Math.random()<0.85){setTimeout(()=>{if(run===my&&S.rState==='galaw')doCut();},2000+Math.random()*4000);}
+  const t0=performance.now();
+  while(performance.now()-t0<WM&&g.cuts===0){await sleep(100);if(my!==run)return;}
+  if(g.cuts>0&&!await tick(1500,my))return;
+  S.rState='accuse';g.t0=performance.now();setTag('Usapan at sagot',true);if(S.device==='phone'){S.chatOpen=true;S.unread=0;}sys('Bukas ang chat. 15 segundo.');runBar(WC);updAns();renderPlayer();
+  botAnswers(my);botChat2(my,g);
+  const insp=g.members.filter(m=>m.id!==g.cutter);
+  while(performance.now()-g.t0<WC&&!insp.every(m=>g.answers[m.id])){await sleep(100);if(my!==run)return;}
+  S.rState='result';scoreRound();
+  S.s2[k]=g.delta;S.note='';if(S.device==='phone')S.chatOpen=false;
+  S.rBefore=g.orig;S.rAfter=pl.items.map(x=>x.name);S.rFlag=g.cuts>0?nm(g.cutter)==='Ikaw'?S.nick:nm(g.cutter):'';
+  g.members.forEach(m=>{const e=S.roster.find(x=>x.gi===S.mi&&x.name===(m.me?S.nick:m.name));if(e)e.pts+=m.me?g.delta:(g.pp[m.id]||0);});
+  simRound(g.cutter===null);commitRank('Round '+(k+1));
+  const bn=$('#banner');bn.className='banner '+(g.right>=2?'good':'bad');
+  bn.innerHTML=g.cutter===null?'<b>Patas na round: walang Sumingit sa grupo '+esc(S.gname)+'</b>Tama: '+g.right+' / '+insp.length:'<b>Ang Sumingit sa grupo '+esc(S.gname)+': '+esc(nm(g.cutter))+'</b>'+(g.cuts>0?'Sumingit siya.':'Nag-bluff siya. Walang sumingit.')+' Tama: '+g.right+' / '+insp.length;bn.hidden=false;
+  setTag('Resulta');light('fifo');S.nextOn=true;ctl2();hostNote('Resulta ng round.');renderPlayer();
+  if(!await tick(2200,my))return;
+  const o=g.cuts>0?1:0;
+  if(g.cuts>0){pl.moveTo(g.cutter,g.members.findIndex(m=>m.id===g.cutter));S.fifo.push('1. Bumalik ang Sumingit sa tamang pwesto.');renderPlayer();if(!await tick(1800,my))return;}
+  const f0=pl.items[0];
+  if(f0){pl.remove(f0.id);light('dequeue');S.fifo.push((1+o)+'. Dequeue: ang nasa front ('+(f0.me?'Ikaw':f0.name)+') ang unang lumabas.');renderPlayer();if(!await tick(1800,my))return;}
+  pl.add({id:'bago'+k,name:'Bago',t:g.members.length+1});light('enqueue');
+  S.fifo.push((2+o)+'. Enqueue: ang bagong dating ay sa rear pumasok.');S.fifo.push('Ito ang FIFO: una sa pila, una sa labas.');renderPlayer();
+}
+
+/* ---------- phase 3: sino ang susunod (animated, totoong pangalan ng grupo) ---------- */
+const WP=15000;
+const shuf=a=>a.slice().sort(()=>Math.random()-.5);
+function genPuzzles(){
+  const names=[S.nick].concat(S.mates);
+  const extra=shuf(NAMES.filter(n=>!names.includes(n)));
+  const sim=(start,steps)=>{const q=start.slice();steps.forEach(s=>{if(s.op==='deq')q.shift();else q.push(s.who);});return q;};
+  const J=a=>a.join(', ');
+  const out=[];
+  {const st=shuf(names);
+   const opts=shuf([st[0],st[1],st[2],st[4]]);
+   out.push({diff:'Madali',start:st,steps:[{op:'deq'}],q:'Sino ang susunod na tatawagin?',options:opts,ans:opts.indexOf(st[1]),
+     why:'Si '+st[0]+' ang front kaya siya ang unang lumabas. Ang susunod na front ay si '+st[1]+'.'});}
+  {const st=shuf(names),X=extra[0];
+   const opts=shuf([X,st[4],st[1],st[2]]);
+   out.push({diff:'Medyo mahirap',start:st,steps:[{op:'deq'},{op:'enq',who:X},{op:'deq'}],q:'Sino ang huli sa pila ngayon?',options:opts,ans:opts.indexOf(X),
+     why:'Ang bagong dating ay pumapasok sa rear. Kaya si '+X+' ang huli.'});}
+  {const st=shuf(names),X=extra[1],Y=extra[2];
+   const steps=[{op:'deq'},{op:'deq'},{op:'enq',who:X},{op:'enq',who:Y},{op:'deq'}];
+   const fin=sim(st,steps);
+   const opts=shuf([J(fin),J([fin[0],fin[1],fin[3],fin[2]]),J([st[2]].concat(fin)),J([Y,X].concat(fin.slice(0,2)))]);
+   out.push({diff:'Mahirap',start:st,steps,q:'Ano ang pila ngayon, mula front hanggang rear?',options:opts,ans:opts.indexOf(J(fin)),
+     why:'Tatlo ang tinawag mula sa front: '+st[0]+', '+st[1]+', '+st[2]+'. Pumasok sina '+X+' at '+Y+' sa rear, ayon sa pagdating nila. Ang natira ay '+J(fin)+'.'});}
+  return out;
+}
+const ctl3=()=>setCtl([['next',S.pz<PUZZLES.length-1?'Susunod na puzzle →':'Sunod: Finale →',!S.nextOn,'main']]);
+function enter3(my){
+  S.pz=0;S.s3=[];S.pzState='idle';S.g3list=[];S.nextOn=false;
+  const have=S.mates||[];
+  S.mates=have.concat(shuf(NAMES.filter(n=>n!==S.nick&&!have.includes(n)))).slice(0,4);
+  S.mi=Math.max(0,GNAMES.indexOf(S.gname));
+  if(!S.roster.length)buildRoster();
+  S.pzs=genPuzzles();S.rkc=null;S.unread=0;
+  $('#hostBody').innerHTML='<div class="rhead"><b id="rlabel"></b><span class="tag" id="tag"></span><span class="tag" id="diff"></span></div><div class="timer"><i id="bar"></i></div><div class="feed" id="feed"></div><div class="banner" id="banner" hidden></div>'+rankBoxHTML();
+  line=pl;pl.set([]);paintRank();
+  playPuzzle(0,my);
+}
+async function playPuzzle(k,my){
+  const Z=S.pzs[k];S.pz=k;S.pzState='watch';S.pick=null;S.pzDelta=0;S.hist=[];S.nextOn=false;
+  $('#rlabel').textContent='Puzzle '+(k+1)+' / '+PUZZLES.length;setTag('Panoorin ang pila',true);$('#diff').textContent=Z.diff;
+  $('#banner').hidden=true;hostNote('Bawat grupo ay may sariling puzzle mula sa sarili nilang pila.');
+  const b=$('#bar');b.style.transition='none';b.style.width='100%';
+  pl.set(Z.start.map(n=>({id:n,name:n,me:n===S.nick})));
+  sys('Puzzle '+(k+1)+' / '+PUZZLES.length);ctl3();renderPlayer();
+  if(!await tick(2500,my))return;
+  for(const st of Z.steps){
+    let text;
+    if(st.op==='deq'){const f=pl.items[0];text='Tinawag si '+f.name+'.';pl.remove(f.id);light('dequeue');}
+    else{text='Dumating si '+st.who+' at pumila.';pl.add({id:st.who,name:st.who});light('enqueue');}
+    S.hist.push(text);renderPlayer();
+    if(!await tick(1700,my))return;
+  }
+  S.pzState='open';light('peek');setTag('Sagutin ito',true);if(S.device==='phone'){S.chatOpen=true;S.unread=0;}runBar(WP);renderPlayer();botChat3(my,Z,k);
+  const times=Array.from({length:50},()=>1500+Math.random()*(WP-3500)).sort((a,b)=>a-b);
+  const t0=performance.now();
+  while(S.pzState==='open'&&performance.now()-t0<WP){
+    const el=performance.now()-t0;hostNote('Sumagot na: '+(times.filter(t=>t<=el).length+(S.pick!=null?1:0))+' / '+CLASS);
+    await sleep(100);if(my!==run)return;
+  }
+  if(S.pzState==='open'){S.pzDelta=0;S.s3[k]=0;}
+  S.pzState='result';if(S.device==='phone')S.chatOpen=false;
+  const pr=[.9,.7,.5][k];let nOk=S.pzDelta>0?1:0;
+  S.roster.forEach(p=>{if(p.me){p.pts+=S.pzDelta;return;}const ok=Math.random()<pr;if(ok){p.pts+=150;if(p.gi===S.mi)nOk++;}});
+  S.g3list[k]=nOk;commitRank('Puzzle '+(k+1));
+  const bn=$('#banner');bn.className='banner good';bn.innerHTML='<b>Tapos na ang puzzle</b>Tingnan ang bagong ranking ng mga player sa ibaba.';bn.hidden=false;
+  hostNote('Sumagot na: '+CLASS+' / '+CLASS);setTag('Resulta');light('fifo');S.nextOn=true;ctl3();renderPlayer();
+}
+function pickAns(i){
+  if(S.phase!==2||S.pzState!=='open')return;
+  const Z=S.pzs[S.pz];S.pick=i;S.pzDelta=i===Z.ans?150:0;S.s3[S.pz]=S.pzDelta;S.pzState='done';renderPlayer();
+}
+
+/* ---------- phase 4: finale ---------- */
+function rng(a){return()=>{a|=0;a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296;};}
+function enter4(){
+  const r=rng(42);
+  S.mi=Math.max(0,GNAMES.indexOf(S.gname));
+  if(!S.roster.length){if(!S.mates.length)S.mates=shuf(NAMES.filter(n=>n!==S.nick)).slice(0,4);buildRoster();}
+  if(!S.roster.some(p=>p.pts)){S.roster.forEach(p=>{p.pts=p.me?total():Math.round((200+r()*1000)/10)*10;});}
+  const st=standings();
+  S.board=st.map(q=>({name:q.name,group:GNAMES[q.gi],score:q.score,me:q.me}));S.rank=st.find(q=>q.me).rank;
+  const pod=[1,0,2].map(i=>{const q=S.board[i];return '<div class="pod p'+(i+1)+'"><b>'+esc(q.name)+(q.me?' (ikaw)':'')+'</b><small>'+esc(q.group)+'</small><div class="bar">'+(i+1)+'</div><small>'+q.score+' pts</small></div>';}).join('');
+  $('#hostBody').innerHTML='<div class="rhead"><b>Final na ranking ng mga player</b><span class="tag hot">'+S.board.length+' players</span></div><div class="podium">'+pod+'</div><p class="closing">Lahat ng nilaro ninyo kanina ay tinatawag na queue.</p><p class="msg" style="color:var(--screen-ink)">Ang Sumingit ay ang paglabag sa FIFO. Kaya ang queue ay may dalawang pinto lang: rear para sa pasok, front para sa labas.</p><p class="msg">Pagkatapos nito, pumunta sa slide 2.</p>';
+  setCtl([['redo4','Ulitin ang buong laro','','']]);
+  renderPlayer();
+}
+
+/* ---------- player views ---------- */
+function view(){
+  const p=S.phase;
+  if(p===0){
+    if(S.overflow)return '<h3>Puno na!</h3><div class="result no"><p>'+CAP+' / '+CAP+' na ang pila.</p><p class="hint">Tinatawag itong overflow: wala nang lugar sa rear. Hintayin ang susunod na game.</p></div>';
+    if(S.called)return '<div class="ticket"><span class="hint">Dequeue</span><div class="big">Ikaw na!</div><span>Tinawag ka na. Ikaw na ang nasa front.</span></div>';
+    if(!S.joined)return '<p class="eyebrow">Room 4821</p><h3>Sumali sa pila</h3><form id="joinForm" class="field" autocomplete="off"><label for="nick">Nickname</label><input type="text" id="nick" maxlength="12" value="'+esc(S.nick)+'"><button class="btn" type="submit" style="padding:14px;font-size:17px;margin-top:6px">Sumali</button></form><p class="hint">Walang login. Nickname lang.</p>';
+    const pos=GV[S.gi].items.findIndex(x=>x.me)+1;
+    return '<div class="ticket"><span class="hint">Pwesto mo sa Grupo '+esc(S.gname)+'</span><div class="big">#'+pos+'</div><span>'+(pos-1)+' ang nauuna sa iyo sa grupo</span></div>'+miniLine()+'<p class="hint">Hintayin ang host. Magsisimula ang Hanapin ang Sumingit.</p>';
+  }
+  if(p===1){
+    const g=S.g,lab='<p class="eyebrow">Round '+(S.r+1)+' / '+ROUNDS.length+' · Grupo '+esc(S.gname)+'</p>';
+    if(!g||S.rState==='idle')return lab+'<h3>Maghintay...</h3>';
+    const insp=S.eff==='insp',N=inspN(g);
+    if(S.rState==='role'){
+      return lab+'<div class="ticket"><span class="hint">'+(insp?'Role mo':'Lihim na role mo')+'</span><div class="big" style="font-size:38px">'+(insp?'INSPECTOR':'SUMINGIT')+'</div><span>'+(insp?'Isa sa grupo mo ang Sumingit. Baka magsinungaling siya sa chat. Isang sagot lang bawat round.':'Sumingit ng isang beses, o mag-bluff. Puwede mong tulungan ang grupo mo, o linlangin sila para manalo sa sarili mong board.')+'</span></div>'+slotHTML+'<p class="hint">Kagrupo mo: '+esc(S.mates.join(', '))+'</p>';
+    }
+    if(S.rState==='tandaan')return lab+slotHTML+'<h3>Tandaan ang pila</h3><div class="ticket"><div class="big">'+S.cd+'</div><span>Magsisimula na ang galaw</span></div>';
+    if(S.rState==='galaw'){
+      if(!insp){
+        if(g.cuts>0||g.bluff)return lab+slotHTML+'<h3>'+(g.cuts>0?'Nakasingit ka!':'Nag-bluff ka')+'</h3><p class="hint">'+esc(S.note)+'</p>';
+        const ci=pl.items.findIndex(p=>p.id==='me');
+        const opts=pl.items.slice(0,Math.max(0,ci)).map((p,t)=>'<button class="opt" data-act="cut" data-t="'+t+'"><kbd>'+(t+1)+'</kbd>Sa harap ni '+esc(p.name)+(t===0?' (unahan)':'')+'</button>').join('');
+        return lab+slotHTML+'<p class="hint"><b>Saan ka sisingit?</b> Pumili ng pwesto. Isang beses lang. Ang nasa harap mo lang ang puwede.</p><div class="opts">'+opts+'<button class="opt" data-act="bluff" style="justify-content:center;color:var(--muted)">Huwag sumingit (mag-bluff)</button></div>';
+      }
+      return lab+slotHTML+'<h3>Panoorin ang pila</h3><p class="hint">Baka may sumingit. Malapit nang magbukas ang sagot.</p>';
+    }
+    if(S.rState==='accuse'){
+      if(!insp)return lab+slotHTML+'<h3>Hintayin ang mga Inspector</h3><p class="hint">Sumagot na: <span id="ansCount">'+ansCount()+'</span> / '+N+'</p><p class="hint">Bukas ang chat. Puwede kang tumulong sa grupo mo, o linlangin sila. Ikaw ang pipili.</p>';
+      if(g.answers.me)return lab+slotHTML+'<h3>Naipadala na ✓</h3><p class="hint">Sumagot na: <span id="ansCount">'+ansCount()+'</span> / '+N+'</p>';
+      return lab+slotHTML+'<p class="hint"><b>Sino ang Sumingit?</b> Pataas dapat ang ticket mula front hanggang rear. Isang sagot lang.</p><div class="acc">'+g.members.filter(m=>!m.me).slice().sort((a,b)=>a.name.localeCompare(b.name)).map(m=>'<button class="opt" data-act="accuse" data-id="'+m.id+'">'+esc(m.name)+'</button>').join('')+'<button class="opt" data-act="accuse" data-id="none" style="grid-column:1/-1">Walang sumingit</button></div>';
+    }
+    const rule=g.cuts>0?'<p class="rule"><b>Sa totoong queue, bawal iyan.</b> Sa rear lang ang pasok, sa front lang ang labas.</p>':'<p class="rule"><b>Walang lumabag.</b> Maayos ang pila at FIFO ang sinunod.</p>';
+    const fifoBox=(S.fifo&&S.fifo.length)?'<div class="fifo"><b>Tamang takbo ng pila</b>'+S.fifo.map(t=>'<p>'+esc(t)+'</p>').join('')+'</div>':'';
+    const d=g.delta,cls=d>0?'ok':d<0?'no':'zero';
+    const title=insp?(g.meOk?'Tama!':g.answers.me?'Mali.':'Walang sagot.'):(g.cuts>0?(g.wrong>0?'May nalinlang ka!':'Nahuli ka ng lahat.'):(g.wrong>0?'Epektibo ang bluff!':'Walang naniwala.'));
+    return lab+slotHTML+'<div class="result '+cls+'"><div class="pts">'+(d>0?'+':d<0?'−':'')+Math.abs(d)+'</div><b>'+title+'</b><span>'+(g.log.length?esc(g.log.join(' · ')):'Walang puntos sa round na ito.')+'</span></div>'+rankCardHTML('Round '+(S.r+1))+(g.cuts>0?baHTML():'<p class="hint">Walang gumalaw sa pila. '+(g.cutter===null?'Walang Sumingit sa round na ito.':'Nag-bluff si '+esc(nm(g.cutter))+'.')+'</p>')+'<p class="hint">'+(g.cutter===null?'Patas na round. Walang Sumingit':g.cutter==='me'?'Ikaw ang Sumingit':'Ang Sumingit ay si '+esc(nm(g.cutter)))+'. Tama: '+g.right+' / '+N+'.</p>'+rule+fifoBox;
+  }
+  if(p===2){
+    const Z=S.pzs&&S.pzs[S.pz],lab='<p class="eyebrow">Puzzle '+(S.pz+1)+' / '+PUZZLES.length+(Z?' · '+Z.diff:'')+'</p>';
+    if(!Z||S.pzState==='idle')return lab+'<h3>Maghintay...</h3>';
+    const histH='<ol class="story pstory">'+S.hist.map((t,i)=>'<li'+(i===S.hist.length-1?' class="on"':'')+'>'+esc(t)+'</li>').join('')+'</ol>';
+    if(S.pzState==='watch')return lab+slotHTML+'<h3>Panoorin ang pila ng grupo mo</h3><p class="hint">May mga mangyayari sa pila. Pagkatapos, may tanong.</p>'+histH;
+    if(S.pzState==='open')return lab+slotHTML+histH+'<h3>'+esc(Z.q)+'</h3><div class="opts">'+Z.options.map((o,i)=>'<button class="opt" data-act="pick" data-i="'+i+'"><kbd>'+(i+1)+'</kbd>'+esc(o)+'</button>').join('')+'</div>';
+    if(S.pzState==='done')return lab+slotHTML+histH+'<h3>Naipadala na ✓</h3><p class="hint">Hintayin ang resulta.</p>';
+    const ok=S.pick===Z.ans,none=S.pick==null;
+    return lab+slotHTML+histH+'<div class="result '+(ok?'ok':none?'zero':'no')+'"><div class="pts">'+(ok?'+150':'0')+'</div><b>'+(ok?'Tama!':none?'Naubusan ng oras.':'Mali.')+'</b><span>Sagot: '+esc(Z.options[Z.ans])+'. '+esc(Z.why)+'</span></div><p class="hint">Tama sa grupo '+esc(S.gname)+': '+(S.g3list[S.pz]||0)+' / 5</p>'+rankCardHTML('Puzzle '+(S.pz+1));
+  }
+  const top=S.rank<=3,mine=S.board[S.rank-1];
+  return '<p class="eyebrow">Final</p><div class="ticket"><span class="hint">'+esc(S.nick)+' · Grupo '+esc(S.gname)+'</span><div class="big">#'+S.rank+'</div><span>sa '+S.board.length+' players · '+mine.score+' pts</span></div><div class="mini">'+S.board.slice(0,3).map((q,i)=>'<span'+(q.me?' class="you"':'')+'>'+(i+1)+' '+esc(q.name)+' '+q.score+'</span>').join('')+'</div>'+(top?'<p><b>Nasa top 3 ka!</b></p>':'')+'<p><b>Lahat ng nilaro mo kanina ay tinatawag na queue.</b> Ang Sumingit ay ang paglabag sa FIFO. Kaya ang queue ay may dalawang pinto lang: rear para sa pasok, front para sa labas.</p>';
+}
+function renderPlayer(){
+  const left=S.phase===0&&!S.joined?'Room 4821':esc(S.nick);
+  $('#pbody').innerHTML='<div class="pbar"><span>'+left+'</span><span class="sc">'+total()+' pts</span></div><div class="pmain">'+view()+'</div>';
+  const sl=$('#pslot');if(sl)sl.appendChild(plEl);
+  $('#pbody').appendChild(chatEl);renderChat();
+}
+
+/* ---------- navigation ---------- */
+function renderTabs(){
+  $('#phases').innerHTML=PHASES.map((p,i)=>'<button class="phase" data-phase="'+i+'" aria-current="'+(i===S.phase)+'">'+(i+1)+'. '+p.label+'<small>'+p.time+'</small></button>').join('');
+}
+function renderExplain(){
+  const P=PHASES[S.phase];
+  $('#explain').innerHTML='<h2>'+(S.phase+1)+'. '+P.title+'</h2><div class="cols">'+P.cols.map(c=>'<div><h3>'+c[0]+'</h3><p>'+c[1]+'</p></div>').join('')+'</div><p class="note">Kabuuang oras ng laro: mga 5 minuto. Online class ito: web page lang ang kailangan ng bawat player, kahit naka-phone. Ang Teams screen share ay palabas lang. Para sa boses, gamitin ang Teams breakout room ng bawat grupo. Ang chat ng grupo ay nasa web page. Ang demo na ito ay may 55 simulated na kaklase.</p>';
+}
+function go(i){
+  const my=++run;S.phase=i;renderTabs();renderExplain();
+  [enter1,enter2,enter3,enter4][i](my);
+}
+function nextStep(){
+  if(S.phase===1){if(S.r<ROUNDS.length-1){const my=++run;playRound(S.r+1,my);}else go(2);}
+  else if(S.phase===2){if(S.pz<PUZZLES.length-1){const my=++run;playPuzzle(S.pz+1,my);}else go(3);}
+}
+function start(){S=fresh();renderConcepts();go(0);}
+
+/* ---------- events ---------- */
+document.addEventListener('click',e=>{
+  const ch=e.target.closest('.pslot.pick .chip');
+  if(ch&&S.phase===1&&S.role==='insp'&&S.live&&S.g){const id=ch.dataset.id;if(id==='me')return;S.g.sel=S.g.sel===id?null:id;pl.selOnly(S.g.sel);renderPlayer();return;}
+  const t=e.target.closest('button');if(!t)return;
+  if(t.id==='resetAll'){run++;start();return;}
+  if(t.dataset.phase!=null){go(+t.dataset.phase);return;}
+  if(t.dataset.dev){S.device=t.dataset.dev;$('#device').className='device '+S.device;S.chatOpen=S.device==='desk';if(S.chatOpen)S.unread=0;document.querySelectorAll('.seg button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.dev===S.device));renderPlayer();return;}
+  if(t.dataset.act==='cut'){doCut(+t.dataset.t);return;}
+  if(t.dataset.act==='bluff'){doBluff();return;}
+  if(t.dataset.act==='accuse'){if(!(performance.now()-(S.pd||0)<600))accuse(t.dataset.id);return;}
+  if(t.dataset.act==='pick'){pickAns(+t.dataset.i);return;}
+  if(t.dataset.act==='chat-toggle'){S.chatOpen=!S.chatOpen;if(S.chatOpen)S.unread=0;renderChat();return;}
+  if(t.dataset.act==='cq'){sendChat(t.dataset.t);return;}
+  const c=t.dataset.ctl;if(!c)return;
+  if(c==='fill'){fillUp(run);}
+  else if(c==='deq'){dequeueOne();}
+  else if(c==='redo'){go(0);}
+  else if(c==='redo4'){run++;const keep=S.lit;start();keep.forEach(k=>light(k));}
+  else if(c==='role-insp'){S.role='insp';ctl2();}
+  else if(c==='role-cut'){S.role='cut';ctl2();}
+  else if(c==='next'){nextStep();}
+  else if(c==='chat'){S.chatOn=!S.chatOn;t.textContent='Chat: '+(S.chatOn?'ON':'OFF');sys(S.chatOn?'Binuksan ng host ang chat.':'Pinatay ng host ang chat.');renderChat();}
+});
+document.addEventListener('submit',e=>{if(e.target.id==='joinForm'){e.preventDefault();joinNow();}if(e.target.id==='cform'){e.preventDefault();const i=$('#cin');sendChat(i.value);i.value='';}});
+document.addEventListener('input',e=>{if(e.target.id==='nick')S.nick=e.target.value;});
+document.addEventListener('keydown',e=>{
+  if(e.target.matches&&e.target.matches('input,textarea'))return;
+  if(S.phase===1&&S.rState==='galaw'&&S.eff==='cut'&&/^[1-4]$/.test(e.key)){doCut(+e.key-1);}
+  else if(S.phase===2&&/^[1-4]$/.test(e.key)){pickAns(+e.key-1);}
+});
+start();
+})();
+</script>

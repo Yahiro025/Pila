@@ -1,0 +1,32 @@
+{
+  "name": "pila",
+  "version": "0.1.0",
+  "private": true,
+  "scripts": {
+    "dev": "next dev --turbopack",
+    "build": "next build --turbopack",
+    "start": "next start",
+    "test": "node scripts/run-tests.mjs",
+    "rules": "node scripts/check-rules.mjs",
+    "tsc": "tsc --noEmit",
+    "tsc:files": "tsc --noEmit --strict --skipLibCheck --target ES2022 --module ESNext --moduleResolution Bundler --jsx preserve --lib dom,dom.iterable,esnext",
+    "gate:0": "npm run rules && npm run tsc",
+    "gate:1": "npm run rules && npm run tsc && npm test",
+    "gate:2": "npm run rules && npm run tsc && npm test && node --import tsx scripts/sim-game.ts",
+    "gate:3": "npm run rules && npm run tsc && npm test && node --import tsx scripts/sim-game.ts && node scripts/check-host-fonts.mjs && node scripts/build-check.mjs"
+  },
+  "dependencies": {
+    "@supabase/supabase-js": "^2.117.3",
+    "next": "15.5.28",
+    "react": "19.1.0",
+    "react-dom": "19.1.0"
+  },
+  "devDependencies": {
+    "@types/node": "^20",
+    "@types/react": "^19",
+    "@types/react-dom": "^19",
+    "sharp": "^0.35.5",
+    "tsx": "^4.23.15",
+    "typescript": "^5"
+  }
+}
