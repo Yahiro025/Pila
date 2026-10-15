@@ -60,6 +60,7 @@ function makeState(n: number, speed: number): HostState {
     recentIds: [],
     pauseRequested: false,
     paused: false,
+    awaitingNext: false,
     speed,
     lastResult: null,
     helloSeen: {},
@@ -167,7 +168,7 @@ test('st.r starts at 0 and puzzle_start carries p 0', async () => {
   assert.equal(starts[0]?.p, 0);
 });
 
-test('puzzle_start.dur equals scale(2500+1700*ops+15000), wans equals scale(15000)', async () => {
+test('puzzle_start keeps the watch intro unscaled and scales operations and answer', async () => {
   const opsLens = [1, 3, 5];
   for (let r = 0; r < 3; r++) {
     const h = makeHarness(10);
@@ -176,17 +177,17 @@ test('puzzle_start.dur equals scale(2500+1700*ops+15000), wans equals scale(1500
     const starts = roomPayloads(h, 'puzzle_start') as Array<{ p: number; dur: number; wans: number }>;
     assert.equal(starts.length, 1);
     const ops = opsLens[r] as number;
-    assert.equal(starts[0]?.dur, 2500 + 1700 * ops + 15000);
-    assert.equal(starts[0]?.wans, 15000);
+    assert.equal(starts[0]?.dur, T.PUZ_WATCH_MS + T.PUZ_STEP_MS * ops + T.PUZ_ANSWER_MS);
+    assert.equal(starts[0]?.wans, T.PUZ_ANSWER_MS);
   }
 });
 
-test('speed 0.4 scales dur and wans', async () => {
+test('speed 0.4 keeps puzzle watch intro while scaling operations and answer', async () => {
   const h = makeHarness(10, 0.4);
   await enterWatch(h);
   const starts = roomPayloads(h, 'puzzle_start') as Array<{ dur: number; wans: number }>;
-  assert.equal(starts[0]?.dur, 0.4 * (2500 + 1700 * 1 + 15000));
-  assert.equal(starts[0]?.wans, 0.4 * 15000);
+  assert.equal(starts[0]?.dur, T.PUZ_WATCH_MS + 0.4 * (T.PUZ_STEP_MS + T.PUZ_ANSWER_MS));
+  assert.equal(starts[0]?.wans, 0.4 * T.PUZ_ANSWER_MS);
 });
 
 test('puzzle group payloads never contain right', async () => {
@@ -226,7 +227,7 @@ test('answer window times: answerOpenAt = t0+dur-wans, watch deadline = answerOp
   assert.equal(h.ctx.st.answerOpenAt, s0.t0 + s0.dur - s0.wans);
   assert.equal(h.ctx.st.deadline, h.ctx.st.answerOpenAt);
   await enterAnswer(h);
-  assert.equal(h.ctx.st.deadline, h.ctx.st.answerOpenAt + 15000);
+  assert.equal(h.ctx.st.deadline, h.ctx.st.answerOpenAt + T.PUZ_ANSWER_MS);
 });
 
 test('watch to answer at deadline; answer to result at deadline', async () => {
@@ -240,6 +241,7 @@ test('watch to answer at deadline; answer to result at deadline', async () => {
   await h.clock.advance(20000);
   assert.equal(await puzzleDriver.tick(h.ctx), 'advanced');
   assert.equal(h.ctx.st.step, 'result');
+  assert.equal(h.ctx.st.deadline, h.clock.now() + T.PUZ_RESULT_MS);
 });
 
 test('first answer wins; second answer with larger created_at ignored', async () => {
@@ -409,13 +411,17 @@ test('[RF3] restore during result resends lastResult without rescoring', async (
 test('result advances to next puzzle, done after puzzle 2', async () => {
   const h = makeHarness(6);
   await enterWatch(h);
-  await h.clock.advance(20000);
+  // cross the watch deadline, then the answer deadline: both come from the driver's own clock,
+  // so the advances follow T.PUZ_WATCH_MS / T.PUZ_STEP_MS / T.PUZ_ANSWER_MS instead of a fixed sum
+  await h.clock.advance(Math.max(0, h.ctx.st.deadline - h.clock.now()));
   await puzzleDriver.tick(h.ctx);
+  assert.equal(h.ctx.st.step, 'answer');
+  await h.clock.advance(Math.max(0, h.ctx.st.deadline - h.clock.now()));
   const toResult = puzzleDriver.tick(h.ctx);
   await h.clock.advance(2000);
   await toResult;
   assert.equal(h.ctx.st.step, 'result');
-  await h.clock.advance(8000);
+  await h.clock.advance(Math.max(0, h.ctx.st.deadline - h.clock.now()));
   const t2 = puzzleDriver.tick(h.ctx);
   await h.clock.advance(3000);
   const r1 = await t2;
@@ -454,7 +460,7 @@ test('[D43] a rejected puzzle group send warns and still sets the answer window'
   const st = ctx2.st;
   assert.equal(st.sentStart, true);
   assert.ok(st.stepStart > 0, 'the step clock was set by the critical puzzle_start send');
-  assert.equal(st.answerOpenAt - st.stepStart, 2500 + 1700 * 1);
+  assert.equal(st.answerOpenAt - st.stepStart, T.PUZ_WATCH_MS + T.PUZ_STEP_MS);
   assert.equal(st.deadline, st.answerOpenAt);
   assert.equal(h.net.events.length, 0, 'nothing reached the network');
   await h.clock.advance(Math.max(0, st.deadline - h.clock.now()) - 1);
@@ -462,7 +468,7 @@ test('[D43] a rejected puzzle group send warns and still sets the answer window'
   await h.clock.advance(1);
   assert.equal(await puzzleDriver.tick(ctx2), 'advanced');
   assert.equal(st.step, 'answer');
-  assert.equal(st.deadline, st.answerOpenAt + 15000);
+  assert.equal(st.deadline, st.answerOpenAt + T.PUZ_ANSWER_MS);
 });
 
 test('skip sets deadline to now', async () => {
@@ -483,10 +489,24 @@ test('draw persists before sends', async () => {
   assert.ok((h.persistAt[0] as number) <= (firstSend as { at: number }).at);
 });
 
-test('T constants give the specified full durations', () => {
-  assert.equal(T.PUZ_WATCH_MS + T.PUZ_STEP_MS * 1 + T.PUZ_ANSWER_MS, 2500 + 1700 + 15000);
-  assert.equal(T.PUZ_WATCH_MS + T.PUZ_STEP_MS * 3 + T.PUZ_ANSWER_MS, 2500 + 5100 + 15000);
-  assert.equal(T.PUZ_WATCH_MS + T.PUZ_STEP_MS * 5 + T.PUZ_ANSWER_MS, 2500 + 8500 + 15000);
+test('T constants keep presentation windows long and active puzzle timings unchanged', () => {
+  // informational windows: role card, memorize countdown, results, puzzle watch and steps
+  assert.equal(T.ROLE_MS, 6000);
+  assert.equal(T.MEMORIZE_STEP_MS, 1500);
+  assert.equal(T.MEMORIZE_STEPS * T.MEMORIZE_STEP_MS, 6000);
+  assert.equal(T.ROUND_RESULT_MS, 10000);
+  assert.equal(T.PUZ_WATCH_MS, 5000);
+  assert.equal(T.PUZ_STEP_MS, 2200);
+  assert.equal(T.PUZ_RESULT_MS, 10000);
+  // gameplay windows keep their pace
+  assert.equal(T.GALAW_MS, 8000);
+  assert.equal(T.CUT_SHOW_MS, 1500);
+  assert.equal(T.ACCUSE_MS, 15000);
+  assert.equal(T.PUZ_ANSWER_MS, 15000);
+  assert.equal(T.MEMORIZE_STEPS, 4);
+  assert.equal(T.PUZ_WATCH_MS + T.PUZ_STEP_MS * 1 + T.PUZ_ANSWER_MS, 5000 + 2200 + 15000);
+  assert.equal(T.PUZ_WATCH_MS + T.PUZ_STEP_MS * 3 + T.PUZ_ANSWER_MS, 5000 + 6600 + 15000);
+  assert.equal(T.PUZ_WATCH_MS + T.PUZ_STEP_MS * 5 + T.PUZ_ANSWER_MS, 5000 + 11000 + 15000);
 });
 
 test('final podium equals top 3 by rankSlots with lower-slot tie-break and has tot', async () => {

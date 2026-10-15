@@ -40,7 +40,7 @@ function groupOfSlot(st: HostState, slot: Slot, grp: number[]): number {
 
 function windowFields(speed: number): { wr: number; wa: number; wm: number; wc: number; wans: number } {
   return {
-    wr: scaled(T.ROLE_MS, speed),
+    wr: T.ROLE_MS,
     wa: scaled(T.MEMORIZE_STEPS * T.MEMORIZE_STEP_MS, speed),
     wm: scaled(T.GALAW_MS, speed),
     wc: scaled(T.ACCUSE_MS, speed),
@@ -88,7 +88,7 @@ export function buildSync(st: HostState, slot: Slot, serverNow = 0): EvSync {
     const pz = g >= 0 && st.groups.length > 0 ? st.puzzles[g]?.[st.r] : undefined;
     if (pz !== undefined) {
       const opsLen = pz.ops.length;
-      const watchDur = scaled(T.PUZ_WATCH_MS + opsLen * T.PUZ_STEP_MS, st.speed);
+      const watchDur = T.PUZ_WATCH_MS + scaled(opsLen * T.PUZ_STEP_MS, st.speed);
       const totalDur = watchDur + w.wans;
       const watchT0 = st.answerOpenAt > 0 ? st.answerOpenAt - watchDur : st.stepStart;
       t0 = watchT0;
@@ -153,6 +153,8 @@ export function buildSync(st: HostState, slot: Slot, serverNow = 0): EvSync {
   }
 
   const sync: EvSync = {
+    // The phone-facing name of `HostState.awaitingNext` (the player reducer reads this field).
+    awaitingNextGame: st.awaitingNext === true,
     phase: st.phase as EvSync['phase'],
     step: st.step,
     r: st.r,
@@ -253,7 +255,7 @@ export function buildView(st: HostState, serverNow = 0): HostView {
   if (st.phase === 'puzzle' && st.puzzles[0]?.[st.r] !== undefined) {
     const pz = st.puzzles[0]![st.r]!;
     const wans = scaled(T.PUZ_ANSWER_MS, st.speed);
-    const watchDur = scaled(T.PUZ_WATCH_MS + pz.ops.length * T.PUZ_STEP_MS, st.speed);
+    const watchDur = T.PUZ_WATCH_MS + scaled(pz.ops.length * T.PUZ_STEP_MS, st.speed);
     puzzle = {
       p: st.r,
       names: pz.names.slice(),
@@ -288,6 +290,9 @@ export function buildView(st: HostState, serverNow = 0): HostView {
 
   return {
     code: st.code,
+    awaitingNext: st.awaitingNext === true,
+    // Compatibility alias of `awaitingNext` (scripts/live-rehearsal.ts still reads this name).
+    awaitingNextGame: st.awaitingNext === true,
     link: `/${st.code}`,
     serverNow,
     puzzle,

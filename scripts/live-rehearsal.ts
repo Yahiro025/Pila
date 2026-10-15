@@ -25,6 +25,13 @@ async function main(): Promise<void> {
   const raw = createHostTransport(client, room.code);
   const engine = createEngine({ backend, clock, send: new SendQueue(raw, clock), rng: defaultRng, ...room, speed: 0.4 });
   const errors: unknown[] = [];
+  let nextGameQueued = false;
+  const unsubscribe = engine.subscribe(() => {
+    if (!engine.getView().awaitingNextGame || nextGameQueued) return;
+    nextGameQueued = true;
+    console.log('Intermission reached; simulated host starts the next game after 3 seconds.');
+    void clock.sleep(3000).then(() => engine.resume());
+  });
   const stop = startHostLoops({ engine, backend, ...room, clock, onError: (error) => { errors.push(error); } });
   const bots = spawn(process.execPath, ['scripts/bots.mjs', room.code, String(count)], { stdio: 'inherit' });
   const botResult = new Promise<number>((resolve, reject) => {
@@ -46,6 +53,7 @@ async function main(): Promise<void> {
     process.exitCode = errors.length === 0 ? code : 1;
   } finally {
     stop();
+    unsubscribe();
     if (bots.exitCode === null) bots.kill();
     raw.close();
     await client.removeAllChannels();

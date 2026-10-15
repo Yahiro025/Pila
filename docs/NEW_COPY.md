@@ -35,3 +35,11 @@ Every string below is exported by NEW_STRINGS in lib/copy.ts and absent from ref
 | hostResetLabel | I-reset ang room | Host screen or controls |
 | hostResetConfirm | I-reset ang room at magsimula ng bagong game? | Host reset confirmation |
 | hostNetworkError | Hindi makakonekta sa room. | Host screen or controls |
+| hostIntermissionTitle | Tapos na ang Sino ang sumingit | Host intermission screen |
+| hostIntermissionInfo | Ikaw ang magpapasimula ng susunod na game kapag handa ka na. | Host intermission screen |
+| hostIntermissionInstructions | Sa Sino ang susunod, panoorin ang pila at piliin kung sino ang susunod na tatawagin. | Host intermission screen |
+| hostIntermissionStartLabel | Simulan ang Sino ang susunod | Host intermission start button |
+| playerIntermissionWaiting | Tapos na ang Sino ang sumingit. Hintayin ang host na simulan ang Sino ang susunod. | Player waiting banner |
+| hostNextGameLabel | Simulan ang susunod na laro | Host break: primary button |
+| hostNextGameBanner | Tapos na ang Sino ang Sumingit. Handa na ang Sino ang susunod. | Host break banner |
+| hostNextGameHint | Pindutin ang Simulan ang susunod na laro kapag handa na ang klase. | Host break banner |

@@ -47,6 +47,10 @@ export interface GameLog {
   snapshotBytes: number[];
   finalPayload: EvFinal | null;
   simSeconds: number;
+  /** Server-ms the engine first reported the break (`awaitingNext`), null if it never did. */
+  awaitingNextAt: number | null;
+  /** Server-ms the simulated host pressed "Simulan ang susunod na laro", null if it never did. */
+  hostResumeAt: number | null;
   results: Array<{ kind: 'result' | 'puzzle_result'; payload: ResultPayload | PuzzleResultPayload }>;
 }
 
@@ -684,6 +688,9 @@ export async function runGame(o: RunGameOptions): Promise<GameLog> {
 
   let nextTick = elapsed + T.TICK_MS;
   let nextPoll = elapsed + PACE.HOST_POLL_MS;
+  let hostStartNextAt: number | null = null;
+  let awaitingNextAt: number | null = null;
+  let hostResumeAt: number | null = null;
   while (elapsed < MAX_MS) {
     if (finalPayload !== null) break;
     await clock.advance(STEP_MS);
@@ -692,6 +699,17 @@ export async function runGame(o: RunGameOptions): Promise<GameLog> {
     if (submitErr !== null) throw submitErr;
     if (elapsed % 100 === 0) doChat();
     doReconnects();
+    // The break. This is an explicit simulated host action: the fake host waits 2 s at the gate and
+    // then presses "Simulan ang susunod na laro" (production waits for a real host click, forever).
+    const view = engine.getView();
+    if (view.awaitingNext === true) {
+      if (awaitingNextAt === null) awaitingNextAt = clock.now();
+      if (hostStartNextAt === null) hostStartNextAt = elapsed + 2000;
+    }
+    if (hostStartNextAt !== null && elapsed >= hostStartNextAt && view.awaitingNext === true) {
+      hostResumeAt = clock.now();
+      engine.resume();
+    }
     const blacked = blackouts.some(([a, b]) => elapsed >= a && elapsed < b);
     if (elapsed >= nextTick) {
       nextTick = elapsed + T.TICK_MS;
@@ -794,6 +812,8 @@ export async function runGame(o: RunGameOptions): Promise<GameLog> {
     snapshotBytes,
     finalPayload,
     simSeconds: elapsed / 1000,
+    awaitingNextAt,
+    hostResumeAt,
     results,
   };
 }

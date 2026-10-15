@@ -30,6 +30,7 @@ export function initialState(code: string, hostKey: string, speed: number): Host
     recentIds: [],
     pauseRequested: false,
     paused: false,
+    awaitingNext: false,
     speed,
     lastResult: null,
     helloSeen: {},

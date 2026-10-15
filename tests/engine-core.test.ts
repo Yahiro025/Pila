@@ -5,7 +5,7 @@ import { FakeBackend } from './fakes/fake-backend';
 import { FakeNetwork } from './fakes/fake-network';
 import { SendQueue } from '../lib/send';
 import { mulberry32 } from '../lib/rng';
-import { MIN_PLAYERS, PACE } from '../lib/protocol';
+import { MIN_PLAYERS, PACE, T } from '../lib/protocol';
 import type { ActionRow, HostState, Slot } from '../lib/types';
 import type { PuzzleResultPayload } from '../lib/protocol';
 import type { Driver, EngineCtx } from '../lib/contracts';
@@ -176,7 +176,7 @@ test('a timer tick cannot advance the first round while slow opening sends are u
   const pull = await backend.hostPull(room.code, room.hostKey, 0);
   engine.onActions([], pull.players);
   const starting = engine.startGame();
-  await clock.advance(2000);
+  await clock.advance(T.START_WAIT_MS + 2000);
   assert.equal(delayed, true);
   const ticking = engine.tick();
   await clock.advance(1);
@@ -250,6 +250,133 @@ test('host refresh preserves chat group and player cooldowns', async () => {
   restored.onActions([chat(4, 0)], []);
   await clock.advance(100);
   assert.equal(net.events.filter((event) => event.kind === 'send' && event.event === 'chat').length, 2);
+});
+
+test('the end of Sino ang sumingit waits for the host before starting puzzles, including after refresh', async () => {
+  const { clock, engine, backend, send, code, hostKey, calls, net } = await setupGame(4);
+  const starting = engine.startGame();
+  await clock.advance(20_000);
+  await starting;
+  const state = engine.getState();
+  state.phase = 'round';
+  state.step = 'result';
+  state.r = 2;
+  state.sentStart = true;
+  state.deadline = clock.now();
+  state.score = [100, 50, 200, 0];
+  await engine.tick();
+  assert.equal(engine.getView().awaitingNext, true);
+  assert.equal(engine.getState().awaitingNext, true);
+  assert.equal(engine.getView().awaitingNextGame, true, 'scripts/live-rehearsal.ts reads the alias');
+  assert.equal(engine.getView().paused, true);
+  assert.equal(engine.getState().phase, 'round');
+  assert.equal(engine.getState().step, 'result');
+  assert.equal(net.events.filter((event) => event.kind === 'send' && event.event === 'game_break').length, 1);
+  assert.equal(calls.some((call) => call.startsWith('enter:puzzle:')), false);
+  await clock.advance(120_000);
+  engine.skip();
+  await engine.tick();
+  assert.equal(engine.getState().phase, 'round');
+  assert.equal(calls.some((call) => call.startsWith('enter:puzzle:')), false, 'the puzzle phase waits for the host');
+  const sync = buildSync(engine.getState(), 0, clock.now());
+  assert.equal(sync.awaitingNextGame, true);
+  const restored = createEngine({ backend, send, clock, rng: mulberry32(7), code, hostKey, speed: 1 }, restoreState(serializeState(engine.getState())), makeStubs(calls));
+  assert.equal(restored.getView().awaitingNext, true, '[RF3] the refreshed host still sees the break');
+  assert.equal(restored.getState().paused, true);
+  await restored.tick();
+  await clock.advance(30_000);
+  await restored.tick();
+  assert.equal(restored.getState().phase, 'round', '[RF3] a refresh alone never starts the puzzle phase');
+  assert.equal(restored.getView().awaitingNext, true);
+  assert.equal(restored.getView().awaitingNextGame, true);
+  restored.resume();
+  const ticking = restored.tick();
+  await clock.advance(2000);
+  await ticking;
+  assert.equal(restored.getState().phase, 'puzzle');
+  assert.equal(restored.getState().r, 0);
+  assert.equal(restored.getState().step, 'watch');
+  assert.equal(restored.getView().awaitingNext, false);
+  assert.equal(restored.getView().awaitingNextGame, false);
+  assert.deepEqual(restored.getState().score, [100, 50, 200, 0]);
+  assert.equal(calls.filter((call) => call.startsWith('enter:puzzle:watch:')).length, 1);
+  assert.equal(net.events.filter((event) => event.kind === 'send' && event.event === 'game_break').length, 1, 'the refresh does not re-send the break notice');
+});
+
+test('the break keeps the round phase until the host starts the next game, and resume() only clears it', async () => {
+  const { clock, engine, calls } = await setupGame(4);
+  const starting = engine.startGame();
+  await clock.advance(20_000);
+  await starting;
+  const st = engine.getState();
+  st.phase = 'round';
+  st.step = 'result';
+  st.r = 2;
+  st.sentStart = true;
+  st.deadline = clock.now();
+  st.score = [10, 20, 30, 40];
+  await engine.tick();
+  assert.equal(st.awaitingNext, true);
+  assert.equal(st.paused, true);
+  assert.equal(buildView(st, clock.now()).awaitingNext, true);
+  // However long the class takes and whatever a stray skip does, the puzzle phase stays closed.
+  await clock.advance(600_000);
+  engine.skip();
+  await engine.tick();
+  assert.equal(st.phase, 'round');
+  assert.equal(st.step, 'result');
+  assert.equal(st.r, 2);
+  assert.equal(calls.some((call) => call.startsWith('enter:puzzle:')), false);
+  // The host starts the second game: resume() is synchronous and only clears the break; the next
+  // tick enters the puzzle phase (the host loop runs every T.TICK_MS).
+  engine.resume();
+  assert.equal(st.awaitingNext, false);
+  assert.equal(st.paused, false);
+  assert.equal(st.phase, 'round', 'resume() itself must not enter the puzzle phase');
+  assert.equal(calls.some((call) => call.startsWith('enter:puzzle:')), false);
+  const ticking = engine.tick();
+  await clock.advance(2000);
+  await ticking;
+  assert.equal(st.phase, 'puzzle');
+  assert.equal(st.r, 0);
+  assert.equal(st.step, 'watch');
+  assert.equal(st.sentStart, true);
+  assert.equal(calls.filter((call) => call.startsWith('enter:puzzle:watch:')).length, 1);
+  assert.equal(buildView(st, clock.now()).awaitingNext, false);
+});
+
+test('awaitingNext starts false, survives serialize/restore, and reaches the host view', async () => {
+  const st = initialState('ABCD', 'k', 1);
+  assert.equal(st.awaitingNext, false);
+  assert.equal(buildView(st).awaitingNext, false);
+  st.awaitingNext = true;
+  st.paused = true;
+  assert.equal(buildView(st).awaitingNext, true);
+  assert.equal(buildView(st).awaitingNextGame, true, 'the alias mirrors the canonical flag');
+  const back = restoreState(serializeState(st));
+  assert.equal(back.awaitingNext, true);
+  assert.equal(buildView(back).awaitingNext, true);
+});
+
+test('a room saved with the old break flag still holds the break after the rename', async () => {
+  const { clock, backend, send, code, hostKey, calls } = await setupGame(4);
+  const st = initialState(code, hostKey, 1);
+  st.phase = 'round';
+  st.step = 'result';
+  st.r = 2;
+  st.sentStart = true;
+  st.deadline = clock.now();
+  st.paused = true;
+  // exactly the shape an older saved room has: the break flag under its old name only
+  const legacy = restoreState(JSON.stringify({ ...st, awaitingNext: false, awaitingNextGame: true }));
+  const restored = createEngine({ backend, send, clock, rng: mulberry32(7), code, hostKey, speed: 1 }, legacy, makeStubs(calls));
+  assert.equal(restored.getView().awaitingNext, true);
+  restored.resume();
+  const ticking = restored.tick();
+  await clock.advance(2000);
+  await ticking;
+  assert.equal(restored.getState().phase, 'puzzle');
+  assert.equal(calls.filter((call) => call.startsWith('enter:puzzle:watch:')).length, 1);
 });
 
 test('lobby hello gets no reply, later hello gets one private sync and is rate-limited', async () => {
@@ -723,25 +850,25 @@ test('[RF2] buildSync in the role step reports this round\'s own frame, not the 
   }));
   st.score = Array(10).fill(0);
   st.stepStart = roundStart;
-  st.deadline = roundStart + 3500;
+  st.deadline = roundStart + T.ROLE_MS;
   st.galawStart = roundStart - 28_000;          // round 0's memorize deadline, still in the state
   st.accuseOpenAt = roundStart - 20_000;
   const role = buildSync(st, 0, 0);
   assert.equal(role.t0, roundStart);
-  assert.equal(role.dur, 3500);
+  assert.equal(role.dur, T.ROLE_MS);
   assert.ok(role.t0 + role.dur > roundStart - 28_000, 'a phone refreshing mid-role must not read galaw');
-  // memorize and galaw keep the round frame they always had
+  // memorize and galaw keep the round frame they always had (role + memorize, then galaw)
   st.step = 'memorize';
-  st.deadline = roundStart + 3500 + 4000;
+  st.deadline = roundStart + T.ROLE_MS + T.MEMORIZE_STEPS * T.MEMORIZE_STEP_MS;
   st.galawStart = st.deadline;
   const mem = buildSync(st, 0, 0);
   assert.equal(mem.t0, roundStart);
-  assert.equal(mem.dur, 7500);
+  assert.equal(mem.dur, T.ROLE_MS + T.MEMORIZE_STEPS * T.MEMORIZE_STEP_MS);
   st.step = 'galaw';
-  st.deadline = st.galawStart + 8000;
+  st.deadline = st.galawStart + T.GALAW_MS;
   const gal = buildSync(st, 0, 0);
   assert.equal(gal.t0, roundStart);
-  assert.equal(gal.dur, 15500);
+  assert.equal(gal.dur, T.ROLE_MS + T.MEMORIZE_STEPS * T.MEMORIZE_STEP_MS + T.GALAW_MS);
 });
 
 test('buildView exposes safe puzzle animation and result counts with injected server time', async () => {
@@ -782,8 +909,8 @@ test('buildView exposes safe puzzle animation and result counts with injected se
   assert.equal(view.groups[0]?.correct, 1);
   assert.equal(view.groups[1]?.correct, 1);
   assert.equal(view.puzzle?.p, 0);
-  assert.equal(view.puzzle?.t0, 15_800);
-  assert.equal(view.puzzle?.dur, 19_200);
+  assert.equal(view.puzzle?.t0, 20_000 - T.PUZ_WATCH_MS - T.PUZ_STEP_MS);
+  assert.equal(view.puzzle?.dur, T.PUZ_WATCH_MS + T.PUZ_STEP_MS + T.PUZ_ANSWER_MS);
   assert.equal(view.puzzle?.wans, 15_000);
   assert.equal('right' in (view.puzzle ?? {}), false);
 });

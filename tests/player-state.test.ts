@@ -193,6 +193,19 @@ test('puzzle_start sets puzzle fields and clears round line', () => {
   assert.equal(s.line, undefined);
 });
 
+test('game break keeps the round result while waiting for the host, then puzzle start clears the wait', () => {
+  const result: PlayerState = { ...base(), phase: 'round', step: 'result', r: 2, myScore: 250 };
+  const waiting = playerReducer(result, ev('game_break', { next: 'puzzle' }));
+  assert.equal(waiting.awaitingNextGame, true);
+  assert.equal(screenFor(waiting, 9_000_000), 'result');
+  assert.equal(waiting.myScore, 250);
+  const playing = playerReducer(waiting, ev('puzzle_start', { p: 0, t0: 50000, dur: 25000, wans: 15000 }));
+  assert.equal(playing.awaitingNextGame, false);
+  assert.equal(playing.phase, 'puzzle');
+  assert.equal(channelAllowsEvent('room', 'game_break'), true);
+  assert.equal(channelAllowsEvent('grp', 'game_break'), false);
+});
+
 test('puzzle stores payload', () => {
   let s = base();
   s = playerReducer(s, ev('puzzle_start', { p: 0, t0: 1000, dur: 2500 + 1700 + 15000, wans: 15000 }));

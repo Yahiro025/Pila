@@ -89,7 +89,7 @@ const CHAT_CAP = 60;
 export type ChannelKind = 'room' | 'priv' | 'grp';
 
 const CHANNEL_EVENTS: Record<ChannelKind, readonly string[]> = {
-  room: ['start', 'round_start', 'accuse_open', 'result', 'puzzle_start', 'puzzle_result', 'chat_toggle', 'final'],
+  room: ['start', 'round_start', 'accuse_open', 'result', 'puzzle_start', 'puzzle_result', 'chat_toggle', 'final', 'game_break'],
   priv: ['you', 'role', 'sync'],
   grp: ['order', 'line', 'puzzle', 'chat'],
 };
@@ -325,6 +325,7 @@ function onPuzzleStart(s: PlayerState, p: unknown): PlayerState | null {
   const next: PlayerState = {
     ...s,
     phase: 'puzzle',
+    awaitingNextGame: false,
     step: 'watch',
     p: pu,
     t0,
@@ -492,6 +493,7 @@ function onSync(s: PlayerState, p: unknown): PlayerState | null {
     mv: (mv as number[]).slice(),
     chatOn,
     answered,
+    awaitingNextGame: p['awaitingNextGame'] === true,
   };
 
   const role = p['role'];
@@ -615,6 +617,11 @@ export function playerReducer(s: PlayerState, a: PlayerAction): PlayerState {
           case 'line': next = onLine(s, a.payload); break;
           case 'accuse_open': next = onAccuseOpen(s, a.payload); break;
           case 'result': next = onResult(s, a.payload); break;
+          case 'game_break':
+            if (isRecord(a.payload) && a.payload['next'] === 'puzzle' && s.phase === 'round' && s.r === 2) {
+              next = { ...s, awaitingNextGame: true };
+            }
+            break;
           case 'puzzle_start': next = onPuzzleStart(s, a.payload); break;
           case 'puzzle': next = onPuzzle(s, a.payload); break;
           case 'puzzle_result': next = onPuzzleResult(s, a.payload); break;

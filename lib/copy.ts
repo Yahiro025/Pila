@@ -151,6 +151,14 @@ export const NEW_STRINGS: Readonly<Record<string, string>> = {
   hostResetLabel: 'I-reset ang room',
   hostResetConfirm: 'I-reset ang room at magsimula ng bagong game?',
   hostNetworkError: 'Hindi makakonekta sa room.',
+  hostIntermissionTitle: 'Tapos na ang Sino ang sumingit',
+  hostIntermissionInfo: 'Ikaw ang magpapasimula ng susunod na game kapag handa ka na.',
+  hostIntermissionInstructions: 'Sa Sino ang susunod, panoorin ang pila at piliin kung sino ang susunod na tatawagin.',
+  hostIntermissionStartLabel: 'Simulan ang Sino ang susunod',
+  playerIntermissionWaiting: 'Tapos na ang Sino ang sumingit. Hintayin ang host na simulan ang Sino ang susunod.',
+  hostNextGameLabel: 'Simulan ang susunod na laro',
+  hostNextGameBanner: 'Tapos na ang Sino ang Sumingit. Handa na ang Sino ang susunod.',
+  hostNextGameHint: 'Pindutin ang Simulan ang susunod na laro kapag handa na ang klase.',
 };
 
 export const STEP_TAG: {

@@ -70,6 +70,8 @@ export interface HostView {
   puzzle?: EventMap['puzzle'] & { t0: number; dur: number; wans: number }; // public example only, never the answer
   phase: HostState['phase']; step: string; r: number;
   paused: boolean; pauseRequested: boolean; chatOn: boolean;
+  awaitingNext: boolean;         // additive: the break is on; the host starts the next game himself
+  awaitingNextGame?: boolean;    // compatibility alias of `awaitingNext` (scripts/live-rehearsal.ts)
   timer: { t0: number; dur: number } | null;
   players: Array<{ slot: Slot; nick: string; g: number | null }>;
   groups: Array<{

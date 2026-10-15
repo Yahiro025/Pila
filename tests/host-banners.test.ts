@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import type { HostView } from '../lib/contracts';
 import { roundBanner, puzzleBanner, hostStepTag, rankBoardLabel } from '../lib/host-banners';
 import { PUZZLE_BANNER, RANK_BOARD, STEP_TAG } from '../lib/copy';
-import { T } from '../lib/protocol';
+import { SPEED_FAST, T } from '../lib/protocol';
 
 const PLAYERS: HostView['players'] = [
   { slot: 0, nick: 'Rey', g: 0 },
@@ -53,6 +53,7 @@ function roundView(step: string): HostView {
     r: 0,
     paused: false,
     pauseRequested: false,
+    awaitingNext: false,
     chatOn: true,
     timer: step === 'result' ? null : { t0: 1_000_000, dur: 8000 },
     players: PLAYERS,
@@ -147,12 +148,18 @@ test('no pre-result string contains a Sumingit nickname', () => {
 });
 
 // Demo 568 counts the memorize window down 4, 3, 2, 1 (`Tandaan ang pila · c`).
-// `view.timer` during memorize spans role + memorize (the engine extends the
-// role deadline), so the memorize step is (timer.dur / 7500) x 4000 / 4 long.
+// `view.timer` during memorize spans the role window plus the memorize window
+// (the engine extends the role deadline by the latter), so
+//   timer.dur - T.ROLE_MS = scale(T.MEMORIZE_STEPS * T.MEMORIZE_STEP_MS)
+// and one active step is that window divided by T.MEMORIZE_STEPS.
 const MEM_R0 = 2_000_000;
+// One active step is the memorize window (4 x MEMORIZE_STEP_MS, scaled) over 4.
+const MEM_STEP_1: number = T.MEMORIZE_STEP_MS;
+const MEM_STEP_FAST: number = T.MEMORIZE_STEP_MS * SPEED_FAST;
+const MEM_END_1: number = T.MEMORIZE_STEPS * MEM_STEP_1;
 
 function memorizeView(offsetMs: number, speed = 1): HostView {
-  const wr = T.ROLE_MS * speed;
+  const wr = T.ROLE_MS;
   const wa = T.MEMORIZE_STEPS * T.MEMORIZE_STEP_MS * speed;
   const v = roundView('memorize');
   v.timer = { t0: MEM_R0, dur: wr + wa };
@@ -163,23 +170,23 @@ function memorizeView(offsetMs: number, speed = 1): HostView {
 test('hostStepTag counts the memorize countdown down from 4', () => {
   assert.equal(hostStepTag(memorizeView(0)), 'Tandaan ang pila · 4');
   assert.equal(hostStepTag(memorizeView(1)), 'Tandaan ang pila · 4');
-  assert.equal(hostStepTag(memorizeView(999)), 'Tandaan ang pila · 4');
-  assert.equal(hostStepTag(memorizeView(1000)), 'Tandaan ang pila · 3');
-  assert.equal(hostStepTag(memorizeView(1999)), 'Tandaan ang pila · 3');
-  assert.equal(hostStepTag(memorizeView(2000)), 'Tandaan ang pila · 2');
-  assert.equal(hostStepTag(memorizeView(3000)), 'Tandaan ang pila · 1');
-  assert.equal(hostStepTag(memorizeView(3999)), 'Tandaan ang pila · 1');
-  assert.equal(hostStepTag(memorizeView(4000)), 'Tandaan ang pila · 1');
-  assert.equal(hostStepTag(memorizeView(9000)), 'Tandaan ang pila · 1');
+  assert.equal(hostStepTag(memorizeView(MEM_STEP_1 - 1)), 'Tandaan ang pila · 4');
+  assert.equal(hostStepTag(memorizeView(MEM_STEP_1)), 'Tandaan ang pila · 3');
+  assert.equal(hostStepTag(memorizeView(2 * MEM_STEP_1 - 1)), 'Tandaan ang pila · 3');
+  assert.equal(hostStepTag(memorizeView(2 * MEM_STEP_1)), 'Tandaan ang pila · 2');
+  assert.equal(hostStepTag(memorizeView(3 * MEM_STEP_1)), 'Tandaan ang pila · 1');
+  assert.equal(hostStepTag(memorizeView(4 * MEM_STEP_1 - 1)), 'Tandaan ang pila · 1');
+  assert.equal(hostStepTag(memorizeView(4 * MEM_STEP_1)), 'Tandaan ang pila · 1');
+  assert.equal(hostStepTag(memorizeView(MEM_END_1 + 3000)), 'Tandaan ang pila · 1');
 });
 
-test('hostStepTag memorize countdown holds at ?fast=1 (D4)', () => {
-  assert.equal(hostStepTag(memorizeView(0, 0.4)), 'Tandaan ang pila · 4');
-  assert.equal(hostStepTag(memorizeView(399, 0.4)), 'Tandaan ang pila · 4');
-  assert.equal(hostStepTag(memorizeView(400, 0.4)), 'Tandaan ang pila · 3');
-  assert.equal(hostStepTag(memorizeView(800, 0.4)), 'Tandaan ang pila · 2');
-  assert.equal(hostStepTag(memorizeView(1200, 0.4)), 'Tandaan ang pila · 1');
-  assert.equal(hostStepTag(memorizeView(1600, 0.4)), 'Tandaan ang pila · 1');
+test('hostStepTag memorize countdown keeps active step pace at ?fast=1', () => {
+  assert.equal(hostStepTag(memorizeView(0, SPEED_FAST)), 'Tandaan ang pila · 4');
+  assert.equal(hostStepTag(memorizeView(MEM_STEP_FAST - 1, SPEED_FAST)), 'Tandaan ang pila · 4');
+  assert.equal(hostStepTag(memorizeView(MEM_STEP_FAST, SPEED_FAST)), 'Tandaan ang pila · 3');
+  assert.equal(hostStepTag(memorizeView(2 * MEM_STEP_FAST, SPEED_FAST)), 'Tandaan ang pila · 2');
+  assert.equal(hostStepTag(memorizeView(3 * MEM_STEP_FAST, SPEED_FAST)), 'Tandaan ang pila · 1');
+  assert.equal(hostStepTag(memorizeView(4 * MEM_STEP_FAST, SPEED_FAST)), 'Tandaan ang pila · 1');
 });
 
 test('hostStepTag memorize falls back to 4 with no timer, no clock, or a stale clock', () => {
@@ -192,7 +199,7 @@ test('hostStepTag memorize falls back to 4 with no timer, no clock, or a stale c
   // a clock still at the round start reports the whole window, capped at 4
   assert.equal(hostStepTag(memorizeView(-T.ROLE_MS)), 'Tandaan ang pila · 4');
   // and a clock past the deadline never goes below 1
-  assert.equal(hostStepTag(memorizeView(9000)), 'Tandaan ang pila · 1');
+  assert.equal(hostStepTag(memorizeView(MEM_END_1 + 3000)), 'Tandaan ang pila · 1');
 });
 
 test('rankBoardLabel relabels the Top 10 exactly like the demo (demo 391, 405, 582, 658)', () => {

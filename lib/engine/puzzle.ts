@@ -46,8 +46,9 @@ async function enterWatch(ctx: EngineCtx, restore: boolean): Promise<void> {
   st.pzAnswers = {};
   st.pzAt = {};
   const opsLen = opsLenFor(st.r);
-  const dur = ctx.clock.scale(T.PUZ_WATCH_MS + T.PUZ_STEP_MS * opsLen + T.PUZ_ANSWER_MS);
+  const watchDur = T.PUZ_WATCH_MS + ctx.clock.scale(T.PUZ_STEP_MS * opsLen);
   const wans = ctx.clock.scale(T.PUZ_ANSWER_MS);
+  const dur = watchDur + wans;
   const p = st.r;
   const t0 = await ctx.critical(
     () => ctx.send.room('puzzle_start', () => ({ p, t0: ctx.clock.now(), dur, wans })),
@@ -96,7 +97,7 @@ async function enterResult(ctx: EngineCtx, restore: boolean): Promise<void> {
     await ctx.persist();
     const sentAt = await ctx.critical(() => ctx.send.room('puzzle_result', payload), () => ctx.clock.now());
     st.stepStart = sentAt;
-    st.deadline = sentAt + ctx.clock.scale(T.PUZ_RESULT_MS);
+    st.deadline = sentAt + T.PUZ_RESULT_MS;
     st.sentStart = true;
     ctx.changed();
     return;
@@ -141,7 +142,7 @@ async function enterResult(ctx: EngineCtx, restore: boolean): Promise<void> {
   await ctx.persist();
   const sentAt = await ctx.critical(() => ctx.send.room('puzzle_result', payload), () => ctx.clock.now());
   st.stepStart = sentAt;
-  st.deadline = sentAt + ctx.clock.scale(T.PUZ_RESULT_MS);
+  st.deadline = sentAt + T.PUZ_RESULT_MS;
   st.sentStart = true;
   ctx.changed();
 }

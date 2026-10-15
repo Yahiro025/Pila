@@ -53,7 +53,7 @@ async function sendRoleOpening(ctx: EngineCtx): Promise<void> {
     }
     await ctx.send.priv(p.pid, 'role', { r: st.r, role }).catch(warnOnly);
   }
-  const wr = ctx.clock.scale(T.ROLE_MS);
+  const wr = T.ROLE_MS;
   const wa = ctx.clock.scale(T.MEMORIZE_STEPS * T.MEMORIZE_STEP_MS);
   const wm = ctx.clock.scale(T.GALAW_MS);
   const wc = ctx.clock.scale(T.ACCUSE_MS);
@@ -101,7 +101,7 @@ async function sendResultOpening(ctx: EngineCtx, payload: ResultPayload): Promis
   await ctx.persist();
   const sentAt = await ctx.critical(() => ctx.send.room('result', payload), () => ctx.clock.now());
   st.stepStart = sentAt;
-  st.deadline = sentAt + ctx.clock.scale(T.ROUND_RESULT_MS);
+  st.deadline = sentAt + T.ROUND_RESULT_MS;
   st.sentStart = true;
   ctx.changed();
 }
@@ -209,7 +209,7 @@ export const roundDriver: Driver = {
       await ctx.persist();
       const sentAt = await ctx.critical(() => ctx.send.room('result', payload), () => ctx.clock.now());
       st.stepStart = sentAt;
-      st.deadline = sentAt + ctx.clock.scale(T.ROUND_RESULT_MS);
+      st.deadline = sentAt + T.ROUND_RESULT_MS;
       st.sentStart = true;
       ctx.changed();
       return;

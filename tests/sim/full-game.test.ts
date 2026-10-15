@@ -13,6 +13,8 @@ import type {
   EvFinal,
   PuzzleResultPayload,
   ResultPayload,
+  EvRoundStart,
+  EvPuzzleStart,
 } from '../../lib/protocol';
 
 function roundResults(log: GameLog): ResultPayload[] {
@@ -62,6 +64,18 @@ test('1. n=60,seed=1: reaches final; 3 round + 3 puzzle results; podium is top 3
   );
   const final = log.finalPayload as EvFinal;
   assert.deepEqual(final.podium, expectedPodium(final.tot));
+  // The host break: the game stopped after the round phase and only the host started the puzzles.
+  assert.ok(log.awaitingNextAt !== null, 'the engine reported the break (awaitingNext)');
+  assert.ok(log.hostResumeAt !== null, 'the simulated host started the next game');
+  assert.ok(
+    log.hostResumeAt >= log.awaitingNextAt,
+    `the host acted only after the break (break=${log.awaitingNextAt} host=${log.hostResumeAt})`,
+  );
+  const firstPuzzle = log.net.events.find((event) => event.kind === 'send' && event.event === 'puzzle_start');
+  assert.ok(
+    firstPuzzle !== undefined && firstPuzzle.at >= log.hostResumeAt,
+    'the puzzle phase started only after the host acted',
+  );
 });
 
 test('2. [RF1] n=4,10,13,14,17,59 all reach final', async () => {
@@ -164,6 +178,10 @@ test('7. [RF3] restore at 0/20/45/70/100 sim-s: same game, no double scoring, lo
   const clean = await runGame({ n: 24, seed: 5 });
   const restored = await runGame({ n: 24, seed: 5, restoreAt: [0, 20, 45, 70, 100] });
   assert.ok(clean.finalPayload !== null && restored.finalPayload !== null);
+  // [RF3] the break survives the mid-game restores and the host still starts the second game.
+  assert.ok(restored.awaitingNextAt !== null, 'the break happened after the restores');
+  assert.ok(restored.hostResumeAt !== null, 'the simulated host started the second game after the restores');
+  assert.ok(restored.hostResumeAt >= restored.awaitingNextAt);
   const cf = clean.finalPayload as EvFinal;
   const rf = restored.finalPayload as EvFinal;
   // Same players survived the lobby restore.
@@ -299,16 +317,37 @@ test('10. dropped players: silent Inspectors score 0; Sumingit gets +50 each; 3-
   }
 });
 
-test('11. speed=0.4 finishes in <= 45% of speed=1 time plus pacing slack; phone steps correct', async () => {
+test('11. fast mode keeps readable instructions while retaining its active game speed; phone steps correct', async () => {
   const base = await runGame({ n: 24, seed: 5 });
   const fast = await runGame({ n: 24, seed: 5, speed: 0.4 });
   assert.ok(base.finalPayload !== null && fast.finalPayload !== null);
   // The virtual-phone step check runs inside the harness on every tick and
   // throws on mismatch, so completing both games means it held throughout.
-  assert.ok(
-    fast.simSeconds <= 0.45 * base.simSeconds + 60,
-    `fast game shorter (base=${base.simSeconds}s fast=${fast.simSeconds}s)`,
-  );
+  assert.ok(fast.simSeconds < base.simSeconds);
+  const normalRound = sendPayloads(base, 'round_start')[0] as EvRoundStart;
+  const fastRound = sendPayloads(fast, 'round_start')[0] as EvRoundStart;
+  assert.equal(normalRound.wr, T.ROLE_MS);
+  assert.equal(fastRound.wr, normalRound.wr, 'instruction time is not accelerated');
+  assert.equal(normalRound.wa, T.MEMORIZE_STEPS * T.MEMORIZE_STEP_MS);
+  assert.equal(normalRound.wm, T.GALAW_MS);
+  assert.equal(normalRound.wc, T.ACCUSE_MS);
+  assert.equal(fastRound.wa, (T.MEMORIZE_STEPS * T.MEMORIZE_STEP_MS) * 0.4);
+  assert.equal(fastRound.wm, T.GALAW_MS * 0.4);
+  assert.equal(fastRound.wc, T.ACCUSE_MS * 0.4);
+  const normalPuzzle = sendPayloads(base, 'puzzle_start')[0] as EvPuzzleStart;
+  const fastPuzzle = sendPayloads(fast, 'puzzle_start')[0] as EvPuzzleStart;
+  assert.equal(normalPuzzle.wans, T.PUZ_ANSWER_MS);
+  assert.equal(fastPuzzle.wans, T.PUZ_ANSWER_MS * 0.4);
+  assert.equal(normalPuzzle.dur - normalPuzzle.wans - T.PUZ_STEP_MS, T.PUZ_WATCH_MS);
+  assert.equal(fastPuzzle.dur - fastPuzzle.wans - T.PUZ_STEP_MS * 0.4, T.PUZ_WATCH_MS, 'puzzle introduction remains readable');
+  const breaks = fast.net.events.filter((event) => event.kind === 'send' && event.event === 'game_break');
+  assert.equal(breaks.length, 1);
+  const firstPuzzle = fast.net.events.find((event) => event.kind === 'send' && event.event === 'puzzle_start');
+  assert.ok(firstPuzzle !== undefined && firstPuzzle.at - breaks[0]!.at >= 2000, 'only the simulated host starts the second game');
+  assert.ok(fast.awaitingNextAt !== null, 'fast mode stops at the break too');
+  assert.ok(fast.hostResumeAt !== null, 'the simulated host resumed in fast mode');
+  assert.ok(fast.hostResumeAt >= fast.awaitingNextAt, 'the host acted only after the break');
+  assert.ok(firstPuzzle !== undefined && firstPuzzle.at >= fast.hostResumeAt, 'the second game waited for the host');
   assert.deepEqual((fast.finalPayload as EvFinal).podium.length, 3);
 });
 

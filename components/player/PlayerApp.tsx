@@ -148,6 +148,7 @@ export function PlayerApp({ code }: { code: string }): JSX.Element {
           {screen === 'accuse' ? <p className="eyebrow">{STEP_TAG.accuse}</p> : null}
           {screen === 'result' ? <p className="eyebrow">{STEP_TAG.result}</p> : null}
           {screen === 'pwatch' || screen === 'panswer' ? <p className="eyebrow">{STEP_TAG.watch}</p> : null}
+          {state.awaitingNextGame ? <p className="banner good" role="status">{NEW_STRINGS.playerIntermissionWaiting}</p> : null}
           {content}
         </main>
         {gamePhase ? (

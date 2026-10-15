@@ -73,6 +73,8 @@ export interface HostState {
   recentIds: number[];         // last <= 300 processed action ids (D37)
   pauseRequested: boolean;
   paused: boolean;
+  awaitingNext: boolean;       // additive: true only while the round phase has finished and the host
+                               // has not started the puzzle phase yet (the host break / gate).
   speed: number;               // 1, or 0.4 with ?fast=1 on /host (D4)
   lastResult: ResultPayload | PuzzleResultPayload | null;
   helloSeen: Record<string, number>;               // pid -> last hello server-ms (rate limit)
@@ -80,6 +82,7 @@ export interface HostState {
 }
 
 export interface PlayerState {
+  awaitingNextGame?: boolean;
   code: string; pid: string; nick: string;
   slot?: Slot; g?: number;
   nicks: string[]; grp: number[];

@@ -56,22 +56,22 @@ export function puzzleBanner(view: HostView): { title: string; body: string } | 
 }
 
 // Demo reference/pila-demo.html line 568 (`Tandaan ang pila · c`, c counting
-// WA, WA-1, ... 1) and the Task 2.5 countdown: the memorize step lasts
-// T.MEMORIZE_STEPS steps of `wa / T.MEMORIZE_STEPS` ms. The engine extends the
-// role deadline by the memorize window (`lib/engine/round.ts` memorize entry),
-// so `view.timer` during memorize spans role + memorize; the memorize window is
-// the last T.MEMORIZE_STEPS * T.MEMORIZE_STEP_MS of it, and one step is
-// `wa / T.MEMORIZE_STEPS` of that window. Speed cancels out (D4).
-const MEMORIZE_MS: number = T.MEMORIZE_STEPS * T.MEMORIZE_STEP_MS;
-const ROLE_AND_MEMORIZE_MS: number = T.ROLE_MS + MEMORIZE_MS;
-// The ratios above are inexact in binary; a hair of slack keeps a step boundary
+// WA, WA-1, ... 1): each active memorize step uses the same speed scale as
+// gameplay. The engine extends the fixed role deadline by that window, so the
+// host timer during memorize spans role + memorize at any speed:
+//   timer.dur = T.ROLE_MS + scale(T.MEMORIZE_STEPS * T.MEMORIZE_STEP_MS)
+// Subtracting the (unscaled) role window recovers the scaled memorize window,
+// and dividing it by T.MEMORIZE_STEPS gives one step — no hardcoded ratio, so
+// the countdown follows the T constants at speed 1 and at ?fast=1 alike.
+// The divisions are inexact in binary; a hair of slack keeps a step boundary
 // on the lower number (4, 3, 2, 1), like the demo's own 1 s loop.
 const COUNT_EPS: number = 1e-9;
 
 function memorizeStep(view: HostView): number {
   const timer = view.timer;
   if (timer === null || timer === undefined || timer.dur <= 0) return T.MEMORIZE_STEPS;
-  const perStep: number = (timer.dur * (MEMORIZE_MS / ROLE_AND_MEMORIZE_MS)) / T.MEMORIZE_STEPS;
+  const memorizeMs = Math.max(0, timer.dur - T.ROLE_MS);
+  const perStep: number = memorizeMs > 0 ? memorizeMs / T.MEMORIZE_STEPS : T.MEMORIZE_STEP_MS;
   if (!(perStep > 0)) return T.MEMORIZE_STEPS;
   const now: number = view.serverNow ?? timer.t0;
   const remaining: number = timer.t0 + timer.dur - now;

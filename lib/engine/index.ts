@@ -44,6 +44,9 @@ export function createEngine(deps: EngineDeps, restored?: HostState, drivers?: D
     st.code = deps.code;
     st.hostKey = deps.hostKey;
     st.speed = deps.speed;
+    // Migration: a room saved before the break flag was renamed carries only `awaitingNextGame`.
+    // Without this the restored engine would run its result step again and hold the break twice.
+    if ((restored as unknown as Record<string, unknown>)['awaitingNextGame'] === true) st.awaitingNext = true;
   } else {
     st = initialState(deps.code, deps.hostKey, deps.speed);
   }
@@ -58,6 +61,9 @@ export function createEngine(deps: EngineDeps, restored?: HostState, drivers?: D
   let saveChain: Promise<void> = Promise.resolve();
   let needsRestore = restored !== undefined;
   let pendingPhaseEnter: { phase: 'puzzle' | 'final'; step: string } | null = null;
+  // The break (gate): the round phase finished and the host has not started the puzzle phase yet.
+  // Non-persisted, like pendingPhaseEnter: a refresh re-arms it from `st.awaitingNext` in tick().
+  let puzzlePending = false;
   let pausedAt: number | null = restored?.paused === true ? clock.now() : null;
   let starting = false;
   const chatSeen = st.chatSeen ?? { self: {}, group: {} };
@@ -301,7 +307,7 @@ export function createEngine(deps: EngineDeps, restored?: HostState, drivers?: D
       });
     }
     await critical(() => send.room('start', { nicks, grp: grpArr }), () => clock.now());
-    await clock.sleep(clock.scale(T.START_WAIT_MS));
+    await clock.sleep(T.START_WAIT_MS);
     st.phase = 'round';
     st.r = 0;
     st.step = 'role';
@@ -319,6 +325,11 @@ export function createEngine(deps: EngineDeps, restored?: HostState, drivers?: D
     if (st.paused) return;
     if (needsRestore) {
       needsRestore = false;
+      // [RF3] A host refresh during the break restores phase='round', step='result',
+      // awaitingNext=true, paused=true. Re-arm the pending puzzle phase so the host's button still
+      // starts it; step 'result' with sentStart === true re-sends nothing (nothing is redrawn or
+      // scored twice).
+      if (st.awaitingNext === true) puzzlePending = true;
       if (st.phase !== 'lobby') {
         const drv0 = activeDriver();
         if (drv0 !== null) {
@@ -334,6 +345,18 @@ export function createEngine(deps: EngineDeps, restored?: HostState, drivers?: D
           }
         }
       }
+    }
+    // The break is over (resume() cleared `awaitingNext`): start the puzzle phase exactly as the
+    // auto-advance used to, one tick after the host's action.
+    if (puzzlePending && st.awaitingNext !== true) {
+      puzzlePending = false;
+      st.phase = 'puzzle';
+      st.r = 0;
+      st.step = 'watch';
+      st.sentStart = false;
+      keepCtxFresh();
+      await d.puzzle.enter(ctx, 'watch');
+      keepCtxFresh();
     }
     if (pendingPhaseEnter !== null && !st.paused) {
       const p = pendingPhaseEnter;
@@ -385,25 +408,14 @@ export function createEngine(deps: EngineDeps, restored?: HostState, drivers?: D
       }
       if (res === 'done') {
         if (st.phase === 'round') {
-          if (st.pauseRequested) {
-            pendingPhaseEnter = { phase: 'puzzle', step: 'watch' };
-            st.phase = 'puzzle';
-            st.r = 0;
-            st.step = 'watch';
-            st.sentStart = false;
-            markPaused();
-            return;
-          }
-          st.phase = 'puzzle';
-          st.r = 0;
-          st.step = 'watch';
-          st.sentStart = false;
-          keepCtxFresh();
-          await d.puzzle.enter(ctx, 'watch');
-          keepCtxFresh();
-          n += 1;
-          if (n >= 50) return;
-          continue;
+          // The break: the round phase is over and the host starts the puzzle phase himself.
+          st.awaitingNext = true;
+          puzzlePending = true;
+          st.pauseRequested = false;
+          markPaused();
+          await persist();
+          await critical(() => send.room('game_break', { next: 'puzzle' }), () => clock.now());
+          return;
         }
         if (st.phase === 'puzzle') {
           if (st.pauseRequested) {
@@ -434,6 +446,13 @@ export function createEngine(deps: EngineDeps, restored?: HostState, drivers?: D
   }
 
   function resume(): void {
+    if (st.awaitingNext === true) {
+      // The host's "Simulan ang susunod na laro" at the break. The phase entry itself stays on the
+      // next tick (the host loop runs every T.TICK_MS), so a refresh cannot double-enter it and
+      // resume() stays synchronous.
+      st.awaitingNext = false;
+      puzzlePending = true;
+    }
     if (st.paused && pausedAt !== null) {
       const elapsed = Math.max(0, clock.now() - pausedAt);
       if (elapsed > 0) {
@@ -451,6 +470,7 @@ export function createEngine(deps: EngineDeps, restored?: HostState, drivers?: D
   }
 
   function skip(): void {
+    if (st.awaitingNext === true) return;
     keepCtxFresh();
     const drv = activeDriver();
     if (drv !== null) drv.skip(ctx);

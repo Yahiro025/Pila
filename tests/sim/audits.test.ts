@@ -41,6 +41,8 @@ function makeLog(net: FakeNetwork, events: NetEvent[]): GameLog {
     snapshotBytes: [],
     finalPayload: null,
     simSeconds: 0,
+    awaitingNextAt: null,
+    hostResumeAt: null,
     results: [],
   };
 }

@@ -25,11 +25,13 @@ export function puzzleTimeline(
   ev: { t0: number; dur: number; wans: number },
   opsLen: number
 ): { watchEnd: number; stepMs: number; answerOpen: number; answerEnd: number } {
-  void opsLen;
   const sp = ev.wans / T.PUZ_ANSWER_MS;
+  const stepMs = sp * T.PUZ_STEP_MS;
+  // Derive the intro from the payload so persisted rooms using the old scaled format replay correctly.
+  const introMs = Math.max(0, ev.dur - ev.wans - opsLen * stepMs);
   return {
-    watchEnd: ev.t0 + sp * T.PUZ_WATCH_MS,
-    stepMs: sp * T.PUZ_STEP_MS,
+    watchEnd: ev.t0 + introMs,
+    stepMs,
     answerOpen: ev.t0 + ev.dur - ev.wans,
     answerEnd: ev.t0 + ev.dur,
   };

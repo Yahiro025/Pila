@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { genPuzzles, applyOps, explainPuzzle, askText, puzzleTimeline } from '../lib/puzzle';
 import { mulberry32 } from '../lib/rng';
+import { T } from '../lib/protocol';
 
 const mk = (n: number) => Array.from({ length: n }, (_, i) => i);
 const outs = [100, 101, 102, 103, 104, 105];
@@ -95,13 +96,25 @@ test('askText matches the demo questions', () => {
 test('deterministic per seed', () => {
   assert.deepEqual(genPuzzles({ group: mk(5), outsiders: outs, rng: mulberry32(9) }), genPuzzles({ group: mk(5), outsiders: outs, rng: mulberry32(9) }));
 });
-test('puzzleTimeline at speed 1 and 0.4 (D4, D13)', () => {
-  const n = 3; const full = 2500 + 1700 * n + 15000;
-  const a = puzzleTimeline({ t0: 1000, dur: full, wans: 15000 }, n);
-  assert.deepEqual(a, { watchEnd: 3500, stepMs: 1700, answerOpen: 1000 + full - 15000, answerEnd: 1000 + full });
-  const b = puzzleTimeline({ t0: 1000, dur: full * 0.4, wans: 6000 }, n);
-  assert.equal(b.watchEnd, 1000 + 1000); assert.equal(b.stepMs, 680);
-  assert.equal(b.answerOpen, 1000 + full * 0.4 - 6000);
+test('puzzleTimeline keeps watch intro unscaled and derives legacy intro duration', () => {
+  const n = 3; const full = T.PUZ_WATCH_MS + T.PUZ_STEP_MS * n + T.PUZ_ANSWER_MS;
+  const a = puzzleTimeline({ t0: 1000, dur: full, wans: T.PUZ_ANSWER_MS }, n);
+  assert.deepEqual(a, {
+    watchEnd: 1000 + T.PUZ_WATCH_MS,
+    stepMs: T.PUZ_STEP_MS,
+    answerOpen: 1000 + full - T.PUZ_ANSWER_MS,
+    answerEnd: 1000 + full,
+  });
+  const fastDur = T.PUZ_WATCH_MS + T.PUZ_STEP_MS * n * 0.4 + T.PUZ_ANSWER_MS * 0.4;
+  const b = puzzleTimeline({ t0: 1000, dur: fastDur, wans: 0.4 * T.PUZ_ANSWER_MS }, n);
+  assert.equal(b.watchEnd, 1000 + T.PUZ_WATCH_MS); assert.equal(b.stepMs, 0.4 * T.PUZ_STEP_MS);
+  assert.equal(b.answerOpen, 1000 + fastDur - 0.4 * T.PUZ_ANSWER_MS);
+  // A payload persisted before this pacing change (watch 2500, answer 15000) keeps the intro
+  // length it was written with; these are payload values, not the live T constants.
+  const LEGACY_WATCH_MS = 2500; const LEGACY_ANSWER_MS = 15000;
+  const oldFull = LEGACY_WATCH_MS + T.PUZ_STEP_MS * n + LEGACY_ANSWER_MS;
+  const legacy = puzzleTimeline({ t0: 1000, dur: oldFull * 0.4, wans: 0.4 * LEGACY_ANSWER_MS }, n);
+  assert.equal(legacy.watchEnd, 1000 + 0.4 * LEGACY_WATCH_MS, 'old fast payloads retain their original intro length');
 });
 
 // P2 decoy: a non-member is any option slot outside the group.

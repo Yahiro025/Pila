@@ -71,6 +71,7 @@ function makeHarness(o: { n: number; fairRound?: number; speed?: number; seed?: 
     recentIds: [],
     pauseRequested: false,
     paused: false,
+    awaitingNext: false,
     speed,
     lastResult: null,
     helloSeen: {},
@@ -244,12 +245,12 @@ test('S roles sent once per non-fair group before round_start; t0 and wr correct
   const rs = roomPayloads(h, 'round_start')[0]!;
   const payload = rs.payload as { r: number; t0: number; wr: number; wa: number; wm: number; wc: number };
   assert.equal(payload.t0, rs.at);
-  assert.equal(payload.wr, h.clock.scale(T.ROLE_MS));
-  assert.equal(payload.wa, h.clock.scale(4 * 1000));
+  assert.equal(payload.wr, T.ROLE_MS);
+  assert.equal(payload.wa, h.clock.scale(T.MEMORIZE_STEPS * T.MEMORIZE_STEP_MS));
   assert.equal(payload.wm, h.clock.scale(T.GALAW_MS));
   assert.equal(payload.wc, h.clock.scale(T.ACCUSE_MS));
   assert.equal(h.st.stepStart, rs.at);
-  assert.equal(h.st.deadline, rs.at + h.clock.scale(T.ROLE_MS));
+  assert.equal(h.st.deadline, rs.at + T.ROLE_MS);
 });
 
 test('D14: single cut keeps full 8s; all cut ends 1.5s after last; bluff keeps 8s; fair always 8s', async () => {
@@ -609,11 +610,11 @@ test('secrecy: no s/sumingit before result; line allowed', async () => {
   assert.ok(h.net.events.some((e) => e.event === 'line'));
 });
 
-test('speed 0.4 makes galaw 3.2s and wr 1400', async () => {
+test('speed 0.4 keeps the role presentation at its full length while galaw runs at 3.2s', async () => {
   const h = makeHarness({ n: 10, fairRound: 5, seed: 101, speed: 0.4 });
   await enterRole(h);
   const rs = roomPayloads(h, 'round_start')[0]!.payload as { wr: number };
-  assert.equal(rs.wr, 1400);
+  assert.equal(rs.wr, T.ROLE_MS);
   await h.clock.advance(Math.max(0, h.st.deadline - h.clock.now()));
   assert.equal(await settle(roundDriver.tick(h.ctx), h.clock), 'advanced');
   await h.clock.advance(Math.max(0, h.st.deadline - h.clock.now()));
@@ -637,6 +638,7 @@ test('skip during accuse produces a result; skip sets deadline to now', async ()
   assert.equal(h.st.deadline, h.clock.now());
   assert.equal(await settle(roundDriver.tick(h.ctx), h.clock), 'advanced');
   assert.equal(h.st.step, 'result');
+  assert.equal(h.st.deadline, h.clock.now() + T.ROUND_RESULT_MS);
 });
 
 test('silent inspector gives sumingit +50 and scores 0 himself', async () => {
@@ -692,16 +694,16 @@ test('[D43] a rejected private/order send warns and still sets the step clock', 
   assert.deepEqual(rooms, ['round_start'], 'round_start is still sent through critical');
   assert.equal(h.st.sentStart, true);
   assert.equal(h.st.stepStart, h.clock.now());
-  assert.equal(h.st.deadline, h.st.stepStart + h.clock.scale(T.ROLE_MS));
+  assert.equal(h.st.deadline, h.st.stepStart + T.ROLE_MS);
   // the step clock survived: the next tick starts memorize instead of rushing the whole round
-  await h.clock.advance(h.clock.scale(T.ROLE_MS) - 1);
+  await h.clock.advance(T.ROLE_MS - 1);
   assert.equal(await roundDriver.tick(ctx2), 'idle');
   await h.clock.advance(1);
   assert.equal(await roundDriver.tick(ctx2), 'advanced');
   assert.equal(h.st.step, 'memorize');
-  assert.equal(h.st.deadline, h.st.stepStart + h.clock.scale(T.ROLE_MS) + h.clock.scale(4 * 1000));
+  assert.equal(h.st.deadline, h.st.stepStart + T.ROLE_MS + h.clock.scale(T.MEMORIZE_STEPS * T.MEMORIZE_STEP_MS));
   // the same for the `line` send: a failing group send must not become an unhandled rejection
-  await h.clock.advance(h.clock.scale(4 * 1000));
+  await h.clock.advance(h.clock.scale(T.MEMORIZE_STEPS * T.MEMORIZE_STEP_MS));
   assert.equal(await roundDriver.tick(ctx2), 'advanced');
   assert.equal(h.st.step, 'galaw');
   const s0 = h.st.groups[0]!.sumingit as number;
@@ -767,7 +769,7 @@ test('memorize extends deadline and sets galawStart; galaw deadline from galawSt
   await h.clock.advance(Math.max(0, roleDeadline - h.clock.now()));
   assert.equal(await settle(roundDriver.tick(h.ctx), h.clock), 'advanced');
   assert.equal(h.st.step, 'memorize');
-  assert.equal(h.st.deadline, roleDeadline + h.clock.scale(4000));
+  assert.equal(h.st.deadline, roleDeadline + h.clock.scale(T.MEMORIZE_STEPS * T.MEMORIZE_STEP_MS));
   assert.equal(h.st.galawStart, h.st.deadline);
   await h.clock.advance(Math.max(0, h.st.deadline - h.clock.now()));
   assert.equal(await settle(roundDriver.tick(h.ctx), h.clock), 'advanced');

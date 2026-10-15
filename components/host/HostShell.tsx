@@ -36,6 +36,9 @@ function backdropFor(view: HostView): string {
 export function HostShell(props: HostShellProps): JSX.Element {
   const { view } = props;
   const backdrop = view === null ? '' : backdropFor(view);
+  // The break: the round phase is over and the host starts the puzzle phase himself. The class
+  // keeps seeing the last round result (plus its Top 10) with this notice above the controls bar.
+  const waiting = view !== null && view.awaitingNext === true;
   return (
     <main className={backdrop === '' ? 'host' : 'host ' + backdrop}>
       {view === null ? (
@@ -49,6 +52,12 @@ export function HostShell(props: HostShellProps): JSX.Element {
       ) : (
         <Podium view={view} />
       )}
+      {waiting ? (
+        <div className="banner good" role="status">
+          <b>{NEW_STRINGS['hostNextGameBanner']}</b>
+          {NEW_STRINGS['hostNextGameHint']}
+        </div>
+      ) : null}
       {view === null ? null : (
         <Controls view={view} onPause={props.onPause} onResume={props.onResume} onSkip={props.onSkip} onToggleChat={props.onToggleChat} onReset={props.onReset} />
       )}
